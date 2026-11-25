@@ -11,7 +11,7 @@ const MILLION = 1_000_000
 // interrupts. Nothing was billed, so counting them would leave the whole day unpriced.
 const SYNTHETIC_MODEL = '<synthetic>'
 
-type TokenUsageRecord = {
+export type TokenUsageRecord = {
   messageId: string | null
   requestId: string | null
   model: string
@@ -39,7 +39,11 @@ function parseRecord(line: string): TokenUsageRecord | null {
   } catch {
     return null
   }
-  const root = asObject(parsed)
+  return claudeUsageRecord(asObject(parsed))
+}
+
+/** The usage of one parsed transcript record, or null when it isn't a billed assistant message. */
+export function claudeUsageRecord(root: Record<string, unknown> | null): TokenUsageRecord | null {
   if (root?.type !== 'assistant' || typeof root.timestamp !== 'string') return null
   const message = asObject(root.message)
   const usage = asObject(message?.usage)

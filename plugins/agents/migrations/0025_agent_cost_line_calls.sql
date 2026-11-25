@@ -1,0 +1,1 @@
+ALTER TABLE `agent_cost_lines` ADD `calls` integer DEFAULT 0 NOT NULL;

@@ -29,6 +29,12 @@ export type CostRequest = {
 /** A thread other than the session's own: a subagent, with the thread that started it. */
 export type CostThread = { parent: string | null; role: string }
 
+/** A request before it is given to a turn, with when the harness made it. */
+export type TimedCostRequest = Omit<CostRequest, 'turn'> & { at: number }
+
+/** What a harness's reader returns for one session. */
+export type CostSource = { requests: TimedCostRequest[]; threads: Map<string, CostThread> }
+
 export type CostLine = {
   turn: string
   thread: string

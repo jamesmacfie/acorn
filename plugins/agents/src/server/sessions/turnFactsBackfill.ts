@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { createLogger, describeError, type PluginDatabase } from '@acorn/plugin-api/node'
 import { TURN_FACTS_VERSION } from './turnFacts'
 import type { AgentUsageService } from '../usage/service'
+import type { CostLinesPorts } from './costLinesWriter'
 import { plansIn, writeTurnFacts, type PlanOf } from './turnFactsWriter'
 
 // Facts for finished turns that have none, or whose row an older version of the rules wrote
@@ -42,6 +43,8 @@ export async function backfillTurnFacts(
      *  facts: the last snapshot, or else a fresh read for `userId`. */
     usage?: Pick<AgentUsageService, 'latest' | 'read'>
     userId?: string | null
+    /** Where harness logins keep their files. With it, the cost lines' backfill runs after this pass. */
+    accounts?: CostLinesPorts['accounts']
     signal?: AbortSignal
     /** Turns per step. A test passes fewer to cross the step boundaries with a handful of rows. */
     batch?: number
@@ -95,6 +98,11 @@ export async function backfillTurnFacts(
     log.info(
       `backfilled the facts of ${totals.turns} turns in ${totals.steps} steps, the longest ${Math.round(totals.longestStepMs)} ms`,
     )
+  }
+  // The lines read the facts rows, so they come once the facts are done.
+  if (options.accounts && !options.signal?.aborted) {
+    const { backfillCostLines } = await import('./costLinesWriter')
+    await backfillCostLines(db, { accounts: options.accounts, signal: options.signal })
   }
   return totals
 }

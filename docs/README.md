@@ -363,7 +363,7 @@ Each feature landing page above has topic pages in a folder of the same name:
   search](./managed-agents/transcript-search.md), [The transcript
   store](./managed-agents/transcript-store.md), [The transcript](./managed-agents/transcript.md),
   [Turn facts](./managed-agents/turn-facts.md), [Agents data
-  sources](./managed-agents/turn-facts/data-sources.md),
+  sources](./managed-agents/turn-facts/data-sources.md), [Cost lines](./managed-agents/cost-lines.md),
   [Unattended follow-ups](./managed-agents/unattended-follow-ups.md).
 - [terminal.md](./terminal.md): [Activity and delivery](./terminal/activity.md), [The terminal
   drawer](./terminal/client.md), [Run targets](./terminal/run-targets.md), [Terminal

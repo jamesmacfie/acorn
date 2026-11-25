@@ -3,6 +3,7 @@ import { createLogger, describeError, type PluginDatabase } from '@acorn/plugin-
 import * as schema from '../../node/schema'
 import type { AgentUsage } from '../../contract/wire.ts'
 import type { AgentUsageSnapshot } from '../../shared/usage'
+import type { CostLinesPorts } from './costLinesWriter'
 import { parseStoredEvent } from './ledgerFold'
 import { computeToolCallFacts, computeTurnFacts, type TurnFacts, type TurnFactsInput } from './turnFacts'
 
@@ -130,7 +131,9 @@ export type TurnFactsPorts = {
   projectOf(taskId: string): Promise<string | null>
   /** The usage service's latest snapshot, without starting a read. Absent or null names no plan. */
   usage?(): AgentUsageSnapshot | null
-  /** After a row commits. */
+  /** Where harness logins keep their files. Absent writes no cost lines. */
+  accounts?: CostLinesPorts['accounts']
+  /** After a row commits, and after its session's cost lines. */
   written(facts: TurnFacts): void
 }
 
@@ -183,6 +186,16 @@ export class TurnFactsWriter {
     const projectId = await this.ports.projectOf(row.taskId)
     const planOf = plansIn(this.ports.usage?.())
     const facts = db.transaction((tx) => writeTurnFacts(tx, turnId, projectId, planOf))
-    if (facts) this.ports.written(facts)
+    if (!facts) return
+    // Before the frame, which tells readers the turn's rows exist. A failure leaves them to the backfill.
+    if (this.ports.accounts) {
+      const { accounts } = this.ports
+      await import('./costLinesWriter')
+        .then(({ writeSessionCostLines }) => writeSessionCostLines(db, facts.sessionId, { accounts }))
+        .catch((error: unknown) =>
+          log.warn(`could not write the cost lines of turn ${turnId}: ${describeError(error).message}`),
+        )
+    }
+    this.ports.written(facts)
   }
 }

@@ -141,6 +141,20 @@
       "when": 1795643357610,
       "tag": "0023_agent_turn_facts_login",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795644016947,
+      "tag": "0024_agent_cost_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795649525456,
+      "tag": "0025_agent_cost_line_calls",
+      "breakpoints": true
     }
   ]
 }

@@ -588,6 +588,7 @@ export class ManagedAgentEngine {
           db: this.db,
           projectOf: (taskId) => this.projectOf(taskId),
           usage: () => this.usage?.latest() ?? null,
+          accounts: this.accounts,
           written: (facts) =>
             this.publishLifecycle({
               channel: 'plugin:agents:turn-facts',
@@ -632,6 +633,7 @@ export class ManagedAgentEngine {
           projectOf: (taskId) => this.projectOf(taskId),
           usage: this.usage,
           userId: this.currentUserId(),
+          accounts: this.accounts,
           signal: controller.signal,
         })
       })

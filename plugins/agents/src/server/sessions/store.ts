@@ -671,6 +671,9 @@ export class AgentStore {
       // Here and not in deleteOwnedRows, because the retention pass keeps a session's facts.
       tx.delete(schema.agentToolCallFacts).where(eq(schema.agentToolCallFacts.sessionId, sessionId)).run()
       tx.delete(schema.agentTurnFacts).where(eq(schema.agentTurnFacts.sessionId, sessionId)).run()
+      // In SQL, because `agentCostLines` loads only with its writer, outside the boot graph.
+      tx.run(sql`DELETE FROM agent_cost_lines WHERE session_id = ${sessionId}`)
+      tx.run(sql`DELETE FROM agent_cost_line_sessions WHERE session_id = ${sessionId}`)
       tx.delete(schema.agentSessions).where(eq(schema.agentSessions.id, sessionId)).run()
       return owned
     })
