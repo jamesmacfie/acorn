@@ -109,6 +109,25 @@ After the turn facts backfill, `backfillCostLines` writes sessions with no row i
 the row covers. It goes newest first, a session at a time, with a yield between, and stops when the
 plugin does. To change a rule, raise `COST_LINES_VERSION`.
 
+## Data sources
+
+**Agent cost lines** (`cost-lines`) has one record per row, keyed `<turn ID>:<line>`, without `line`.
+It adds `costUsd`: the tokens at the model's API price from your pricing preferences, by
+`agentUsageCost` in `plugins/agents/src/shared/pricing.ts`, or null for a model the table doesn't know.
+`turnId`, `sessionId`, `taskId`, and `projectId` take `eq` in SQL, and `completedAt` is the time field.
+A session's lines fit one read. A workspace's month may not, so read the next source for that.
+
+**Agent daily cost** (`daily-cost`) sums the lines in SQLite by project, the Node's local day,
+provider, model, piece, and tool. The day is the turn's finish in the Node's own time zone, so a month
+ends where the Node's clock says, not at UTC midnight. A record has `day` as `YYYY-MM-DD`, `dayStart`
+for charts by day, `lastCompletedAt` as the time field, `turns`, `requests`, the token sums, and
+`costUsd` priced at `dayStart`. `projectId` takes `eq`. Its starters are spend by piece this month and
+the most costly tools this month.
+
+Both read through the scope's tasks, as the [agents data sources](./turn-facts/data-sources.md) do,
+and both report coverage as incomplete, because Claude's lines need a transcript Claude Code may have
+deleted.
+
 ## What removes them
 
 Deleting a session removes its lines and its row in `agent_cost_line_sessions`

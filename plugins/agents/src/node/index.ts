@@ -3,23 +3,22 @@ import { readAgentCheckoutActivity } from '../server/sessions/checkoutActivity'
 import { holdAwakeWhileBusy } from '../server/sessions/keepAwake'
 import { NODE_KEEP_AWAKE } from '@acorn/protocol/api.ts'
 import { pluginChannel } from '@acorn/protocol/plugin/state.ts'
+import type { DataSourceRegistration } from '@acorn/protocol/dataSources.ts'
 import {
   acornMcp,
   agentProfileRegistry,
   AGENTS_CUSTOM_AGENT_REGISTRY,
   AGENTS_HARNESS_REGISTRY,
-  getProfile,
   lazyRouter,
   registerDeletedTaskPurge,
   type InternalEnvFactory,
   type NodePlugin,
+  type PluginFetchHandler,
   readHarnessBackend,
-  resolveCommand,
 } from '@acorn/plugin-api/node'
 import { BIND_CAPABILITY_CALLER } from '@acorn/protocol/plugin/ids.ts'
 import { TERMINAL_SESSIONS } from '@acorn/plugin-terminal/contract/sessions.ts'
 import { NOTES_SPAWN_SNAPSHOT } from '@acorn/plugin-notes/contract/spawnSnapshot.ts'
-import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { McpPackageManager } from '../server/mcpPackageManager'
 import {
@@ -78,9 +77,8 @@ import { agentLoopHooks, AGENT_LOOP_HOOKS } from '../server/routes/loopHook'
 import { agentInstructionReview, AGENT_INSTRUCTION_REVIEW } from '../server/routes/instructionReview'
 import { agentSecurityDiagnostics, AGENT_SECURITY_DIAGNOSTICS } from '../server/routes/securityDiagnostics'
 import { STATIC_DEPENDENCY_POLICY } from '@acorn/protocol/dependencyPolicy.ts'
-import { claudeHandoffMcp, codexHandoffMcp } from '../server/profiles/mcpCommands'
-import { sessionMcpSelection } from '../shared/mcpServers'
 import { aiderProfile, claudeCodeProfile, codexProfile } from '../server/profiles/index'
+import { claudeHandoffMcp, codexHandoffMcp } from '../server/profiles/mcpCommands'
 import { AgentDelegationStore } from '../server/delegation/store'
 import { AgentDelegationService } from '../server/delegation/service'
 import { delegationTools } from '../server/delegation/tools'
@@ -90,6 +88,8 @@ import { createSessionSourceHandler } from '../server/data/sessionSourceHandler'
 import { sessionSource } from '../shared/sessionSource'
 import {
   approvalSource,
+  costLineSource,
+  dailyCostSource,
   sessionTotalsSource,
   toolCallSource,
   turnSource,
@@ -147,8 +147,6 @@ function registerBuiltInUsageCollectors(probeDir: string): void {
     }),
   ]
 }
-
-const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`
 
 // What this plugin cannot resolve for itself.
 export type AgentsPluginDeps = {
@@ -308,59 +306,14 @@ export const agentsPlugin = (dataDir: string, deps: AgentsPluginDeps): NodePlugi
             delegation?.reports.deliverRequestSafely(frame.sessionId, frame.requestId)
           }
         },
-        startTerminalHandoff: async (session) => {
-          if (!session.providerSessionRef) throw new Error('The provider session cannot be resumed in a terminal.')
-          const profile = getProfile(session.profileId)
-          if (profile.id !== session.profileId || !profile.resumeArgv) {
-            throw new Error(`Profile '${session.profileId}' does not support terminal resume.`)
-          }
-          const sessions = ctx.capabilities.get(TERMINAL_SESSIONS)
-          if (!sessions) throw new Error('Terminal engine is unavailable.')
-          const resume = profile.resumeArgv(resolveCommand(profile), session.providerSessionRef)
-          // The session's MCP servers go with it, because `--resume` alone starts without them
-          // (docs/mcp.md § Your own servers). A contributed harness has no terminal spelling for them yet.
-          const mcp = await runtime!.mcpServers.resolve(
-            sessionMcpSelection(session.config),
-            'agent MCP server: continue in a terminal',
-          )
-          // Signed-in servers reach the terminal through relays of its own (relayHandoffServers).
-          const { closeWhenStopped, relayHandoffServers } = await import('../server/terminalHandoffRelays')
-          const relayOwner = `terminal-handoff-${randomUUID()}`
-          const closeRelays = async () => (await runtime!.mcpReviews.built())?.closeSession(relayOwner)
-          try {
-            const servers = await relayHandoffServers(
-              mcp,
-              relayOwner,
-              () => runtime!.mcpReviews.get(),
-              (name, url) => runtime!.mcpServers.signedFetch(name, url),
-            )
-            // A Claude session on an account also needs acorn's own server, which its folder doesn't have. It
-            // carries no login of its own: Claude passes the terminal's environment to every server it
-            // starts, and the terminal holds its own task login.
-            const handoff =
-              profile.id === claudeCodeProfile.id
-                ? claudeHandoffMcp([...acornMcpServers(acornMcp(), session, {}), ...servers])
-                : profile.id === codexProfile.id
-                  ? codexHandoffMcp(servers, mcp.secrets)
-                  : { args: [], env: {} }
-            const { handoffArgs } = await import('../server/untrusted')
-            const args = await handoffArgs(core, session.taskId, profile, [...resume.args, ...handoff.args])
-            const terminal = await sessions.create({
-              taskId: session.taskId,
-              profileId: session.profileId,
-              title: `${session.title} · terminal`,
-              command: [resume.file, ...args].map(shellQuote).join(' '),
-              // The CLI finds the session only in the folder of the account it started under.
-              env: { ...handoff.env, ...(await runtime!.accountEnv(session)) },
-              agentSessionId: session.id,
-            })
-            await closeWhenStopped(sessions, terminal.id, closeRelays)
-            return terminal.id
-          } catch (error) {
-            await closeRelays()
-            throw error
-          }
-        },
+        startTerminalHandoff: async (session) =>
+          (await import('../server/terminalHandoffRelays')).startTerminalHandoff(session, {
+            runtime: runtime!,
+            core,
+            sessions: ctx.capabilities.get(TERMINAL_SESSIONS),
+            acornServers: (target) => acornMcpServers(acornMcp(), target, {}),
+            handoffMcp: { claude: claudeHandoffMcp, codex: codexHandoffMcp },
+          }),
         openTerminal: async ({ taskId, title, command, env }) => {
           const sessions = ctx.capabilities.get(TERMINAL_SESSIONS)
           if (!sessions) throw new Error('Terminal engine is unavailable.')
@@ -394,45 +347,39 @@ export const agentsPlugin = (dataDir: string, deps: AgentsPluginDeps): NodePlugi
       })
       ctx.routes.fetch(createSessionSourceHandler(runtime), { prefix: '/data/sessions' })
       ctx.dataSources.register(sessionSource)
-      ctx.routes.fetch(
-        async (request, context) =>
-          (await import('../server/data/usageSourceHandler')).createUsageSourceHandler(store, core)(request, context),
-        { prefix: '/data/usage' },
+      // Each source's route answers under the prefix its registration names, and loads its handler and
+      // description on the first read.
+      const lazySource = (
+        registration: DataSourceRegistration,
+        load: () => Promise<(db: typeof store, services: typeof core) => PluginFetchHandler>,
+      ) => {
+        ctx.routes.fetch(async (request, context) => (await load())(store, core)(request, context), {
+          prefix: registration.handler.slice('/v1/p/agents'.length),
+        })
+        ctx.dataSources.register(registration)
+      }
+      lazySource(usageSource, async () => (await import('../server/data/usageSourceHandler')).createUsageSourceHandler)
+      lazySource(turnSource, async () => (await import('../server/data/turnSourceHandler')).createTurnSourceHandler)
+      lazySource(
+        sessionTotalsSource,
+        async () => (await import('../server/data/sessionTotalsSourceHandler')).createSessionTotalsSourceHandler,
       )
-      ctx.dataSources.register(usageSource)
-      ctx.routes.fetch(
-        async (request, context) =>
-          (await import('../server/data/turnSourceHandler')).createTurnSourceHandler(store, core)(request, context),
-        { prefix: '/data/turns' },
+      lazySource(
+        toolCallSource,
+        async () => (await import('../server/data/toolCallSourceHandler')).createToolCallSourceHandler,
       )
-      ctx.dataSources.register(turnSource)
-      ctx.routes.fetch(
-        async (request, context) =>
-          (await import('../server/data/sessionTotalsSourceHandler')).createSessionTotalsSourceHandler(store, core)(
-            request,
-            context,
-          ),
-        { prefix: '/data/session-totals' },
+      lazySource(
+        approvalSource,
+        async () => (await import('../server/data/approvalSourceHandler')).createApprovalSourceHandler,
       )
-      ctx.dataSources.register(sessionTotalsSource)
-      ctx.routes.fetch(
-        async (request, context) =>
-          (await import('../server/data/toolCallSourceHandler')).createToolCallSourceHandler(store, core)(
-            request,
-            context,
-          ),
-        { prefix: '/data/tool-calls' },
+      lazySource(
+        costLineSource,
+        async () => (await import('../server/data/costLineSourceHandler')).createCostLineSourceHandler,
       )
-      ctx.dataSources.register(toolCallSource)
-      ctx.routes.fetch(
-        async (request, context) =>
-          (await import('../server/data/approvalSourceHandler')).createApprovalSourceHandler(store, core)(
-            request,
-            context,
-          ),
-        { prefix: '/data/approvals' },
+      lazySource(
+        dailyCostSource,
+        async () => (await import('../server/data/dailyCostSourceHandler')).createDailyCostSourceHandler,
       )
-      ctx.dataSources.register(approvalSource)
 
       // A plugin's notes to a session (`SessionMessages`). Entries are read live, and
       // `ready` and every roster change connect the ones a late or reloaded plugin filed.

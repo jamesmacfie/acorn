@@ -9,8 +9,12 @@ import '../../packages/node-core/src/server/dataSources/coreSchedulesRegistratio
 import { approvalSourceDescription } from '../../plugins/agents/src/shared/approvalSource.ts'
 import { sessionSource, sessionSourceDescription } from '../../plugins/agents/src/shared/sessionSource.ts'
 import { sessionTotalsSourceDescription } from '../../plugins/agents/src/shared/sessionTotalsSource.ts'
+import { costLineSourceDescription } from '../../plugins/agents/src/shared/costLineSource.ts'
+import { dailyCostSourceDescription } from '../../plugins/agents/src/shared/dailyCostSource.ts'
 import {
   approvalSource,
+  costLineSource,
+  dailyCostSource,
   sessionTotalsSource,
   toolCallSource,
   turnSource,
@@ -83,6 +87,8 @@ async function fieldLists() {
     'agents:session-totals': [sessionTotalsSource, sessionTotalsSourceDescription],
     'agents:tool-calls': [toolCallSource, toolCallSourceDescription],
     'agents:approvals': [approvalSource, approvalSourceDescription],
+    'agents:cost-lines': [costLineSource, costLineSourceDescription],
+    'agents:daily-cost': [dailyCostSource, dailyCostSourceDescription],
     'editor:code-matches': [codeMatchSource, codeMatchSourceDescription],
     'git:commits': [commitSource, commitSourceDescription],
     'github:pull-requests': [pullSource, pullSourceDescription],

@@ -248,6 +248,560 @@
       }
     ]
   },
+  "agents:cost-lines": {
+    "name": "Agent cost lines",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "turnId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "completedAt": {
+          "type": "number"
+        },
+        "thread": {
+          "type": "string"
+        },
+        "parentThread": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "role": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "piece": {
+          "type": "string"
+        },
+        "tool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requests": {
+          "type": "number"
+        },
+        "calls": {
+          "type": "number"
+        },
+        "inputTokens": {
+          "type": "number"
+        },
+        "cacheReadTokens": {
+          "type": "number"
+        },
+        "cacheWriteTokens": {
+          "type": "number"
+        },
+        "outputTokens": {
+          "type": "number"
+        },
+        "costUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "turnId",
+        "sessionId",
+        "taskId",
+        "projectId",
+        "provider",
+        "completedAt",
+        "thread",
+        "parentThread",
+        "role",
+        "model",
+        "piece",
+        "tool",
+        "requests",
+        "calls",
+        "inputTokens",
+        "cacheReadTokens",
+        "cacheWriteTokens",
+        "outputTokens",
+        "costUsd"
+      ]
+    },
+    "fields": [
+      {
+        "pointer": "/turnId",
+        "origin": "declared",
+        "label": "Turn",
+        "query": {
+          "operators": [
+            "eq"
+          ],
+          "sortable": false
+        }
+      },
+      {
+        "pointer": "/sessionId",
+        "origin": "declared",
+        "label": "Session",
+        "query": {
+          "operators": [
+            "eq"
+          ],
+          "sortable": false
+        }
+      },
+      {
+        "pointer": "/taskId",
+        "origin": "declared",
+        "label": "Task",
+        "query": {
+          "operators": [
+            "eq"
+          ],
+          "sortable": false
+        }
+      },
+      {
+        "pointer": "/projectId",
+        "origin": "declared",
+        "label": "Project",
+        "query": {
+          "operators": [
+            "eq"
+          ],
+          "sortable": false
+        }
+      },
+      {
+        "pointer": "/provider",
+        "origin": "declared",
+        "label": "Provider"
+      },
+      {
+        "pointer": "/completedAt",
+        "origin": "declared",
+        "label": "Turn finished",
+        "display": {
+          "kind": "datetime",
+          "role": "updated"
+        },
+        "query": {
+          "operators": [
+            "gt",
+            "gte",
+            "lt",
+            "lte"
+          ],
+          "sortable": true
+        }
+      },
+      {
+        "pointer": "/thread",
+        "origin": "declared",
+        "label": "Thread",
+        "description": "`main` for the session's own thread, else the subagent's ID."
+      },
+      {
+        "pointer": "/parentThread",
+        "origin": "declared",
+        "label": "Parent thread"
+      },
+      {
+        "pointer": "/role",
+        "origin": "declared",
+        "label": "Role",
+        "description": "`main`, or the kind of subagent, such as Explore."
+      },
+      {
+        "pointer": "/model",
+        "origin": "declared",
+        "label": "Model"
+      },
+      {
+        "pointer": "/piece",
+        "origin": "declared",
+        "label": "Piece",
+        "choices": {
+          "kind": "static",
+          "values": [
+            {
+              "id": "startup",
+              "label": "Startup"
+            },
+            {
+              "id": "you",
+              "label": "Your prompts"
+            },
+            {
+              "id": "acorn-context",
+              "label": "Acorn context"
+            },
+            {
+              "id": "tool",
+              "label": "Tools"
+            },
+            {
+              "id": "output",
+              "label": "Replies"
+            },
+            {
+              "id": "compaction",
+              "label": "Compaction"
+            },
+            {
+              "id": "other",
+              "label": "Other"
+            }
+          ]
+        }
+      },
+      {
+        "pointer": "/tool",
+        "origin": "declared",
+        "label": "Tool",
+        "description": "The tool a `tool` piece paid for."
+      },
+      {
+        "pointer": "/requests",
+        "origin": "declared",
+        "label": "Requests",
+        "display": {
+          "kind": "number"
+        }
+      },
+      {
+        "pointer": "/calls",
+        "origin": "declared",
+        "label": "Tool calls",
+        "description": "The tool calls the line covers. 0 for every piece but `tool`.",
+        "display": {
+          "kind": "number"
+        }
+      },
+      {
+        "pointer": "/inputTokens",
+        "origin": "declared",
+        "label": "Input tokens",
+        "description": "Cache reads and writes included.",
+        "display": {
+          "kind": "number",
+          "unit": "tokens"
+        }
+      },
+      {
+        "pointer": "/cacheReadTokens",
+        "origin": "declared",
+        "label": "Cache read tokens",
+        "display": {
+          "kind": "number",
+          "unit": "tokens"
+        }
+      },
+      {
+        "pointer": "/cacheWriteTokens",
+        "origin": "declared",
+        "label": "Cache write tokens",
+        "display": {
+          "kind": "number",
+          "unit": "tokens"
+        }
+      },
+      {
+        "pointer": "/outputTokens",
+        "origin": "declared",
+        "label": "Output tokens",
+        "display": {
+          "kind": "number",
+          "unit": "tokens"
+        }
+      },
+      {
+        "pointer": "/costUsd",
+        "origin": "declared",
+        "label": "Cost",
+        "description": "The tokens at the model's API price from your pricing preferences, or null for a model with none.",
+        "display": {
+          "kind": "number",
+          "unit": "USD"
+        }
+      }
+    ]
+  },
+  "agents:daily-cost": {
+    "name": "Agent daily cost",
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projectId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "day": {
+          "type": "string"
+        },
+        "dayStart": {
+          "type": "number"
+        },
+        "lastCompletedAt": {
+          "type": "number"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "piece": {
+          "type": "string"
+        },
+        "tool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "turns": {
+          "type": "number"
+        },
+        "requests": {
+          "type": "number"
+        },
+        "calls": {
+          "type": "number"
+        },
+        "inputTokens": {
+          "type": "number"
+        },
+        "cacheReadTokens": {
+          "type": "number"
+        },
+        "cacheWriteTokens": {
+          "type": "number"
+        },
+        "outputTokens": {
+          "type": "number"
+        },
+        "costUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "projectId",
+        "day",
+        "dayStart",
+        "lastCompletedAt",
+        "provider",
+        "model",
+        "piece",
+        "tool",
+        "turns",
+        "requests",
+        "calls",
+        "inputTokens",
+        "cacheReadTokens",
+        "cacheWriteTokens",
+        "outputTokens",
+        "costUsd"
+      ]
+    },
+    "fields": [
+      {
+        "pointer": "/projectId",
+        "origin": "declared",
+        "label": "Project",
+        "query": {
+          "operators": [
+            "eq"
+          ],
+          "sortable": false
+        }
+      },
+      {
+        "pointer": "/day",
+        "origin": "declared",
+        "label": "Day",
+        "description": "The turns' finish date in the Node's own time zone, as YYYY-MM-DD."
+      },
+      {
+        "pointer": "/dayStart",
+        "origin": "declared",
+        "label": "Day start",
+        "description": "The start of the day in the Node's own time zone, for charts by day.",
+        "display": {
+          "kind": "datetime"
+        }
+      },
+      {
+        "pointer": "/lastCompletedAt",
+        "origin": "declared",
+        "label": "Last turn finished",
+        "description": "When the group's last turn finished. A time filter reads the turns that finished in its range.",
+        "display": {
+          "kind": "datetime",
+          "role": "updated"
+        },
+        "query": {
+          "operators": [
+            "gt",
+            "gte",
+            "lt",
+            "lte"
+          ],
+          "sortable": true
+        }
+      },
+      {
+        "pointer": "/provider",
+        "origin": "declared",
+        "label": "Provider"
+      },
+      {
+        "pointer": "/model",
+        "origin": "declared",
+        "label": "Model"
+      },
+      {
+        "pointer": "/piece",
+        "origin": "declared",
+        "label": "Piece",
+        "choices": {
+          "kind": "static",
+          "values": [
+            {
+              "id": "startup",
+              "label": "Startup"
+            },
+            {
+              "id": "you",
+              "label": "Your prompts"
+            },
+            {
+              "id": "acorn-context",
+              "label": "Acorn context"
+            },
+            {
+              "id": "tool",
+              "label": "Tools"
+            },
+            {
+              "id": "output",
+              "label": "Replies"
+            },
+            {
+              "id": "compaction",
+              "label": "Compaction"
+            },
+            {
+              "id": "other",
+              "label": "Other"
+            }
+          ]
+        }
+      },
+      {
+        "pointer": "/tool",
+        "origin": "declared",
+        "label": "Tool"
+      },
+      {
+        "pointer": "/turns",
+        "origin": "declared",
+        "label": "Turns",
+        "display": {
+          "kind": "number"
+        }
+      },
+      {
+        "pointer": "/requests",
+        "origin": "declared",
+        "label": "Requests",
+        "display": {
+          "kind": "number"
+        }
+      },
+      {
+        "pointer": "/calls",
+        "origin": "declared",
+        "label": "Tool calls",
+        "description": "The tool calls the line covers. 0 for every piece but `tool`.",
+        "display": {
+          "kind": "number"
+        }
+      },
+      {
+        "pointer": "/inputTokens",
+        "origin": "declared",
+        "label": "Input tokens",
+        "description": "Cache reads and writes included.",
+        "display": {
+          "kind": "number",
+          "unit": "tokens"
+        }
+      },
+      {
+        "pointer": "/cacheReadTokens",
+        "origin": "declared",
+        "label": "Cache read tokens",
+        "display": {
+          "kind": "number",
+          "unit": "tokens"
+        }
+      },
+      {
+        "pointer": "/cacheWriteTokens",
+        "origin": "declared",
+        "label": "Cache write tokens",
+        "display": {
+          "kind": "number",
+          "unit": "tokens"
+        }
+      },
+      {
+        "pointer": "/outputTokens",
+        "origin": "declared",
+        "label": "Output tokens",
+        "display": {
+          "kind": "number",
+          "unit": "tokens"
+        }
+      },
+      {
+        "pointer": "/costUsd",
+        "origin": "declared",
+        "label": "Cost",
+        "description": "The tokens at the model's API price from your pricing preferences, or null for a model with none.",
+        "display": {
+          "kind": "number",
+          "unit": "USD"
+        }
+      }
+    ]
+  },
   "agents:session-totals": {
     "name": "Agent session totals",
     "schema": {

@@ -9,7 +9,10 @@ import type { DataPredicate } from '@acorn/protocol/dataBindings.ts'
 import * as schema from '../../node/schema'
 import { emptyAgentPricingPreferences } from '../../shared/pricing'
 import { TURN_FACTS_VERSION } from '../sessions/turnFacts'
+import { agentCostLines } from '../sessions/costLinesSchema'
 import { createApprovalSourceHandler } from './approvalSourceHandler'
+import { createCostLineSourceHandler } from './costLineSourceHandler'
+import { createDailyCostSourceHandler } from './dailyCostSourceHandler'
 import { createSessionTotalsSourceHandler } from './sessionTotalsSourceHandler'
 import { createToolCallSourceHandler } from './toolCallSourceHandler'
 import { createTurnSourceHandler } from './turnSourceHandler'
@@ -520,6 +523,103 @@ describe('agents data sources', () => {
       // A window on the last finished turn leaves out the session that ended before it.
       const october = await readAll(totals, 'session-totals', { projectId }, after('/lastCompletedAt', OCTOBER))
       expect(october.records.map((record) => record.recordId)).toEqual([archived])
+    })
+  })
+
+  describe('Agent cost lines and Agent daily cost', () => {
+    const line = (
+      values: Partial<typeof agentCostLines.$inferInsert> &
+        Pick<typeof agentCostLines.$inferInsert, 'turnId' | 'line' | 'sessionId' | 'taskId' | 'completedAt'>,
+    ) =>
+      db
+        .insert(agentCostLines)
+        .values({
+          projectId: null,
+          provider: 'claude',
+          thread: 'main',
+          parentThread: null,
+          role: 'main',
+          model: 'claude-opus-5-5',
+          piece: 'tool',
+          tool: 'Bash',
+          requests: 1,
+          calls: 2,
+          inputTokens: 1_000_000,
+          cacheReadTokens: 1_000_000,
+          cacheWriteTokens: 0,
+          outputTokens: 0,
+          ...values,
+        })
+        .run()
+
+    it("reads a session's lines, priced with your preferences, and sums a project's days", async () => {
+      const projectId = await project(await workspace('Home'), 'api')
+      const taskId = await task(projectId, 'Costs')
+      // Two turns on one local day and one the next, and a line of another session.
+      const day = new Date(2026, 10, 3, 10).getTime()
+      const next = new Date(2026, 10, 4, 10).getTime()
+      line({ turnId: 'turn-1', line: 0, sessionId: 's1', taskId, projectId, completedAt: day })
+      line({
+        turnId: 'turn-1',
+        line: 1,
+        sessionId: 's1',
+        taskId,
+        projectId,
+        completedAt: day,
+        piece: 'output',
+        tool: null,
+        calls: 0,
+        cacheReadTokens: 0,
+        inputTokens: 0,
+        outputTokens: 1_000_000,
+      })
+      line({ turnId: 'turn-2', line: 0, sessionId: 's1', taskId, projectId, completedAt: day + 60_000 })
+      line({ turnId: 'turn-3', line: 0, sessionId: 's2', taskId, projectId, completedAt: next, model: 'unknown-model' })
+
+      const lines = createCostLineSourceHandler(db, ctx.core)
+      const ofSession = await readAll(
+        lines,
+        'cost-lines',
+        {},
+        {
+          kind: 'comparison',
+          left: { address: { from: 'item', pointer: '/sessionId' } },
+          operator: 'eq',
+          right: { address: { from: 'literal', value: 's1' } },
+        },
+      )
+      expect(ofSession.records.map((record) => record.recordId).sort()).toEqual(['turn-1:0', 'turn-1:1', 'turn-2:0'])
+      // A million cache reads at $0.20, and a million output tokens at $20.
+      expect(ofSession.records.find((record) => record.recordId === 'turn-1:0')?.data).toMatchObject({
+        piece: 'tool',
+        tool: 'Bash',
+        calls: 2,
+        costUsd: 0.2,
+      })
+      expect(ofSession.records.find((record) => record.recordId === 'turn-1:1')?.data.costUsd).toBe(20)
+
+      const daily = await readAll(createDailyCostSourceHandler(db, ctx.core), 'daily-cost', { workspaceId: undefined })
+      const rows = daily.records.map((record) => record.data)
+      expect(rows).toHaveLength(3)
+      expect(rows.find((row) => row.day === '2026-11-03' && row.piece === 'tool')).toMatchObject({
+        projectId,
+        dayStart: new Date(2026, 10, 3).getTime(),
+        lastCompletedAt: day + 60_000,
+        turns: 2,
+        requests: 2,
+        calls: 4,
+        cacheReadTokens: 2_000_000,
+        costUsd: 0.4,
+      })
+      expect(rows.find((row) => row.day === '2026-11-04')).toMatchObject({ model: 'unknown-model', costUsd: null })
+      // A range from the start of the 4th reads that day only.
+      const fromFourth = await readAll(
+        createDailyCostSourceHandler(db, ctx.core),
+        'daily-cost',
+        {},
+        after('/lastCompletedAt', new Date(2026, 10, 4).getTime()),
+      )
+      expect(fromFourth.records.map((record) => record.data.day)).toEqual(['2026-11-04'])
     })
   })
 

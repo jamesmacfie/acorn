@@ -58,3 +58,23 @@ export const approvalSource: DataSourceRegistration = {
   titlePointer: '/kind',
   icon: 'bot',
 }
+
+export const costLineSource: DataSourceRegistration = {
+  sourceId: 'cost-lines',
+  name: 'Agent cost lines',
+  singular: 'Cost line',
+  plural: 'Cost lines',
+  identityScope: 'Turn UUID and line number; one record per turn, thread, model, piece, and tool',
+  handler: '/v1/p/agents/data/cost-lines',
+  icon: 'bot',
+}
+
+export const dailyCostSource: DataSourceRegistration = {
+  sourceId: 'daily-cost',
+  name: 'Agent daily cost',
+  singular: 'Daily cost',
+  plural: 'Daily costs',
+  identityScope: 'Project, local day, provider, model, piece, and tool',
+  handler: '/v1/p/agents/data/daily-cost',
+  icon: 'bot',
+}

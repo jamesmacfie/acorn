@@ -118,7 +118,8 @@ writer, which it loads on the first settled turn. The writer reads three things:
 3. The usage baseline.
 
 It never reads the rest of the session. It computes the row and upserts it, and replaces the turn's
-call rows, in one transaction, outside the transaction that settled the turn. Then the engine publishes `plugin:agents:turn-facts`
+call rows, in one transaction, outside the transaction that settled the turn. It writes the session's
+[cost lines](./cost-lines.md) next, outside that transaction. Then the engine publishes `plugin:agents:turn-facts`
 with the task, session, and turn IDs ([session events](./session-events.md#cross-plugin-lifecycle)).
 A reader that refreshes on `turn-changed` would race the writer, so this event says the row exists.
 A failed write is logged and left to the backfill. It never fails the turn.
@@ -135,7 +136,7 @@ It walks finished turns in insertion order and writes those with no row, or with
 Each step is one transaction of up to 50 turns. A step ends early once its writes have held the
 database for 100 ms, because one turn can't be split. The pass yields between steps, stops when the
 plugin stops, and never delays boot. Backfilled rows send no frame, because a pass over a large history
-would send thousands.
+would send thousands. When the pass finishes, it runs the [cost lines' backfill](./cost-lines.md#the-backfill).
 
 ## What removes them
 

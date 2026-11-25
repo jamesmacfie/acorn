@@ -7,6 +7,7 @@ and why tool calls have rows of their own. The rows themselves are in [turn fact
 ## The sources
 
 Three sources serve the facts, and a fourth reads the session's requests. Each ships starter panels.
+**Agent cost lines** and **Agent daily cost** serve the [cost lines](../cost-lines.md#data-sources).
 
 **Agent turns** (`turns`) has one record per row, with the columns in camel case and without
 `version`. Each record adds five things:
