@@ -6,6 +6,7 @@ import { eq, sql } from 'drizzle-orm'
 import { makeTestNodeContext, type TestNodeContext } from '@acorn/plugin-api/testkit'
 import type { AgentProviderDescriptor } from '../../contract/wire.ts'
 import * as schema from '../../node/schema'
+import { emptyProviderUsage, type AgentProviderUsage } from '../../shared/usage'
 import { seedLargeSession } from '../../testkit/largeSession'
 import { AgentStore } from './store'
 import type { TurnFacts } from './turnFacts'
@@ -28,6 +29,12 @@ const PROVIDER: AgentProviderDescriptor = {
   diagnostics: [],
 }
 
+const usageRow = (provider: string, plan: string, accountName?: string): AgentProviderUsage => ({
+  ...emptyProviderUsage(provider, provider, 'missing', { code: 'cli_missing', message: '' }),
+  plan,
+  ...(accountName ? { accountName } : {}),
+})
+
 describe('turn facts', () => {
   let ctx: TestNodeContext
   let db: ReturnType<TestNodeContext['storage']['open']>
@@ -42,9 +49,9 @@ describe('turn facts', () => {
     db.select().from(schema.agentTurnFacts).where(eq(schema.agentTurnFacts.turnId, turnId)).get()
 
   // A session, and a turn of it that has started.
-  const startedTurn = async (store: AgentStore) => {
+  const startedTurn = async (store: AgentStore, config: Record<string, unknown> = {}) => {
     const session = await store.createSession(
-      { taskId: randomUUID(), providerId: 'fake', profileId: 'fake', kind: 'interactive', title: 'S', config: {} },
+      { taskId: randomUUID(), providerId: 'fake', profileId: 'fake', kind: 'interactive', title: 'S', config },
       PROVIDER,
     )
     const { turn } = await store.enqueueTurn(session.id, {
@@ -103,7 +110,7 @@ describe('turn facts', () => {
     expect(plan).toEqual(['SEARCH agent_events USING INDEX agent_events_turn_seq_idx (turn_id=?)'])
 
     const row = db.transaction((tx) => writeTurnFacts(tx, turn.id, 'project'))
-    expect(row).toMatchObject({ firstSeq: 10_002, toolCalls: 1, toolFailures: 1, projectId: 'project' })
+    expect(row).toMatchObject({ firstSeq: 10_002, toolCalls: 1, toolFailures: 1, projectId: 'project', plan: null })
     expect(facts(turn.id)).toEqual(row)
 
     // The call's row goes in with the turn's, and a rewrite replaces it rather than adding another.
@@ -123,16 +130,26 @@ describe('turn facts', () => {
     writer = new TurnFactsWriter({
       db,
       projectOf: async () => 'project',
+      usage: () => ({
+        refreshedAt: 1,
+        providers: [usageRow('fake', 'Fake Max', 'work'), usageRow('fake', 'Fake Pro')],
+      }),
       written: (row: TurnFacts) => said.push({ turnId: row.turnId, stored: facts(row.turnId) !== undefined }),
     })
-    const { sessionId, turnId } = await startedTurn(store)
+    const { sessionId, turnId } = await startedTurn(store, { account: 'work' })
     await store.recordEvent(sessionId, turnId, { type: 'assistant_message', text: 'Done.' })
     await writer.idle()
     expect(facts(turnId)).toBeUndefined()
 
     await store.recordEvent(sessionId, turnId, { type: 'turn_completed' })
     await writer.idle()
-    expect(facts(turnId)).toMatchObject({ status: 'completed', projectId: 'project', toolCalls: 0 })
+    expect(facts(turnId)).toMatchObject({
+      status: 'completed',
+      projectId: 'project',
+      toolCalls: 0,
+      account: 'work',
+      plan: 'Fake Max',
+    })
     expect(said).toEqual([{ turnId, stored: true }])
   })
 
@@ -169,11 +186,22 @@ describe('turn facts', () => {
       idempotencyKey: randomUUID(),
     })
     const projectOf = async () => 'project'
+    // No snapshot yet, so the pass reads one, once, and gives every old row today's plan.
+    let reads = 0
+    const usage = {
+      latest: () => null,
+      read: async () => {
+        reads++
+        return { refreshedAt: 1, providers: [usageRow(session.providerId, 'Today')] }
+      },
+    }
 
-    const first = await backfillTurnFacts(db, { projectOf, batch: 4 })
+    const first = await backfillTurnFacts(db, { projectOf, usage, userId: 'owner', batch: 4 })
     expect(first.turns).toBe(turns.length)
     expect(first.steps).toBeGreaterThanOrEqual(Math.ceil(turns.length / 4))
-    for (const { id } of turns) expect(facts(id)).toMatchObject({ projectId: 'project', status: 'completed' })
+    expect(reads).toBe(1)
+    for (const { id } of turns)
+      expect(facts(id)).toMatchObject({ projectId: 'project', status: 'completed', account: null, plan: 'Today' })
     expect(facts(queued.id)).toBeUndefined()
 
     db.update(schema.agentTurnFacts).set({ version: 0 }).where(eq(schema.agentTurnFacts.turnId, turns[3]!.id)).run()

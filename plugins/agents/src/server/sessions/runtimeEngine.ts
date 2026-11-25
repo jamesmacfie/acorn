@@ -61,6 +61,7 @@ import { eventSubagentId, isActiveSubagent, quietedSubagents, SUBAGENT_QUIET_MS 
 import { ProviderEventMaterializer } from './providerEventMaterializer'
 import type { RepeatedToolCallWarnings } from './repeatedToolCalls'
 import type { TurnFactsWriter } from './turnFactsWriter'
+import type { AgentUsageService } from '../usage/service'
 import type { AgentLifecyclePublisher } from '../../contract/lifecycle'
 import type { CommandScope } from './commandLifecycle'
 import type { PluginNotice } from '@acorn/protocol/notices.ts'
@@ -176,6 +177,8 @@ export type AgentRuntimeOptions = {
   /** Confirms a suspected provider usage-limit error and returns the account's reset time. A null
    *  `account` is the harness's default login. */
   usageLimitResetAt?(providerId: string, account: string | null): Promise<number | null>
+  /** The usage service, which names each login's plan for its turn facts. */
+  usage?: Pick<AgentUsageService, 'latest' | 'read'>
   /** The Node's extra harness logins. Defaults to the folder under `dataDir`; the composition root
    *  passes its own so the usage service reads the same one. */
   accounts?: AgentAccounts
@@ -264,6 +267,7 @@ export class ManagedAgentEngine {
   private readonly hooks?: Pick<PluginHookRegistry, 'run' | 'handlers'>
   private readonly telemetry?: PluginTelemetry
   private readonly usageLimitResetAt?: AgentRuntimeOptions['usageLimitResetAt']
+  private readonly usage?: AgentRuntimeOptions['usage']
   private readonly currentStandingContext?: AgentRuntimeOptions['currentStandingContext']
   private readonly usageContinuationGraceMs: number
   private readonly notice?: (notice: PluginNotice) => void
@@ -301,6 +305,7 @@ export class ManagedAgentEngine {
     this.hooks = options.hooks
     this.telemetry = options.telemetry
     this.usageLimitResetAt = options.usageLimitResetAt
+    this.usage = options.usage
     this.currentStandingContext = options.currentStandingContext
     this.usageContinuationGraceMs = options.usageContinuationGraceMs ?? USAGE_CONTINUATION_GRACE_MS
     this.notice = options.notice
@@ -582,6 +587,7 @@ export class ManagedAgentEngine {
         new TurnFactsWriter({
           db: this.db,
           projectOf: (taskId) => this.projectOf(taskId),
+          usage: () => this.usage?.latest() ?? null,
           written: (facts) =>
             this.publishLifecycle({
               channel: 'plugin:agents:turn-facts',
@@ -622,7 +628,12 @@ export class ManagedAgentEngine {
       .then(async () => {
         if (controller.signal.aborted) return
         const { backfillTurnFacts } = await import('./turnFactsBackfill')
-        await backfillTurnFacts(this.db, { projectOf: (taskId) => this.projectOf(taskId), signal: controller.signal })
+        await backfillTurnFacts(this.db, {
+          projectOf: (taskId) => this.projectOf(taskId),
+          usage: this.usage,
+          userId: this.currentUserId(),
+          signal: controller.signal,
+        })
       })
       .catch((error: unknown) => log.warn(`turn facts backfill stopped: ${describeError(error).message}`))
     this.historyRepair = { controller, done }

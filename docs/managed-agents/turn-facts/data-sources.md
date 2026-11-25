@@ -9,16 +9,20 @@ and why tool calls have rows of their own. The rows themselves are in [turn fact
 Three sources serve the facts, and a fourth reads the session's requests. Each ships starter panels.
 
 **Agent turns** (`turns`) has one record per row, with the columns in camel case and without
-`version`. Each record adds four things:
+`version`. Each record adds five things:
 
+- `billing`, how the turn's login pays, from its `plan`: `api` for Claude's `Claude API`, `plan` for
+  any other named plan, and `unknown` with none. Codex serves its plan only to a ChatGPT login, so an
+  API-key Codex login reads as `unknown`. `billingOf` in
+  `plugins/agents/src/server/data/turnSourceHandler.ts` holds the rule.
 - `costUsd` and `costSource`, priced when the source is read by `agentUsageCost` in
   `plugins/agents/src/shared/pricing.ts`, the rule `usage-records` uses. A turn with no tokens isn't
   estimated, so a Claude Code turn costs what it reported, or is unknown.
 - `contextPeak`, the peak context as a percentage of the window, or null.
 - `taskTitle` and `projectName`, read from core once per query.
 
-`provider` and `model` answer `options` with the values the rows hold. `completedAt` is the time
-field. Its starters are spend by day, spend this month by project, time agents waited on you, and
+`provider` and `model` answer `options` with the values the rows hold, and `account` and `billing`
+take `eq`. `completedAt` is the time field. Its starters are spend by day, spend this month by project, time agents waited on you, and
 failed turns this week.
 
 **Agent session totals** (`session-totals`) groups the rows in scope by session, and leaves out a

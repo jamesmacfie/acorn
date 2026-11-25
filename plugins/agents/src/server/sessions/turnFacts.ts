@@ -7,7 +7,7 @@ import { modelAtTurn, usageDeltas } from '../data/usageRecords'
 // captured harness traffic. TurnFactsWriter reads the inputs and stores the row.
 
 /** The rules' version. Raise it when a rule changes, and the backfill pass rewrites every older row. */
-export const TURN_FACTS_VERSION = 2
+export const TURN_FACTS_VERSION = 3
 
 export type TurnFacts = typeof schema.agentTurnFacts.$inferInsert
 export type ToolCallFacts = typeof schema.agentToolCallFacts.$inferInsert
@@ -26,6 +26,10 @@ export type TurnFactsInput = {
   taskId: string
   projectId: string | null
   provider: string
+  /** The session's login, null for the harness's default. */
+  account: string | null
+  /** The login's plan from its latest usage reading, or null when none named one. */
+  plan: string | null
   /** The turn's events in sequence order, as stored. A tool call or file change may span several rows. */
   events: ReadonlyArray<{ seq: number; createdAt: number; event: AgentNormalizedEvent }>
   requests: ReadonlyArray<{ kind: string; createdAt: number; resolvedAt: number | null; blocked: boolean }>
@@ -170,6 +174,8 @@ export function computeTurnFacts(input: TurnFactsInput): TurnFacts | null {
     ordinal: turn.ordinal,
     firstSeq: events[0]?.seq ?? null,
     provider: input.provider,
+    account: input.account,
+    plan: input.plan,
     model: modelAtTurn(turn.effectivePolicyJson),
     source: turn.source,
     status: turn.status,

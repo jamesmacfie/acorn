@@ -414,6 +414,38 @@ describe('agents data sources', () => {
       expect(onOpus.records.map((record) => record.recordId)).toEqual([silent, reported])
     })
 
+    it("names each turn's login, its plan, and how it pays", async () => {
+      const projectId = await project(await workspace('Home'), 'api')
+      const taskId = await task(projectId, 'Logins')
+      const claude = session(taskId, { provider: 'claude' })
+      const onKey = turn(claude, taskId, projectId, { ordinal: 1, completedAt: OCTOBER + 1, plan: 'Claude API' })
+      const onMax = turn(claude, taskId, projectId, {
+        ordinal: 2,
+        completedAt: OCTOBER + 2,
+        account: 'work',
+        plan: 'Claude Max',
+      })
+      const unread = turn(claude, taskId, projectId, { ordinal: 3, completedAt: OCTOBER + 3 })
+      const turns = createTurnSourceHandler(db, ctx.core)
+      const byId = new Map((await readAll(turns, 'turns', {})).records.map((record) => [record.recordId, record.data]))
+      expect(byId.get(onKey)).toMatchObject({ account: null, plan: 'Claude API', billing: 'api' })
+      expect(byId.get(onMax)).toMatchObject({ account: 'work', plan: 'Claude Max', billing: 'plan' })
+      expect(byId.get(unread)).toMatchObject({ account: null, plan: null, billing: 'unknown' })
+      const billed = (billing: string) =>
+        readAll(
+          turns,
+          'turns',
+          {},
+          {
+            kind: 'comparison',
+            left: { address: { from: 'item', pointer: '/billing' } },
+            operator: 'eq',
+            right: { address: { from: 'literal', value: billing } },
+          },
+        )
+      expect((await billed('plan')).records.map((record) => record.recordId)).toEqual([onMax])
+    })
+
     it('totals each session, archived ones and ones whose history was removed included', async () => {
       const projectId = await project(await workspace('Home'), 'api')
       const archivedTask = await task(projectId, 'Shipped', 'archived')

@@ -25,6 +25,8 @@ const input = (events: AgentNormalizedEvent[], overrides: Partial<TurnFactsInput
   taskId: 'task',
   projectId: 'project',
   provider: 'claude',
+  account: 'work',
+  plan: 'Claude Max',
   // One event a second, from a second after the turn started.
   events: events.map((event, index) => ({ seq: index + 1, createdAt: STARTED + (index + 1) * 1000, event })),
   requests: [],
@@ -64,6 +66,8 @@ describe('computeTurnFacts', () => {
       turnId: 'turn',
       taskId: 'task',
       projectId: 'project',
+      account: 'work',
+      plan: 'Claude Max',
       model: 'claude-fable-5-1',
       activeMs: 60_000,
       firstSeq: 1,

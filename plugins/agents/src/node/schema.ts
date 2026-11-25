@@ -213,6 +213,10 @@ export const agentTurnFacts = sqliteTable(
     ordinal: integer('ordinal').notNull(),
     firstSeq: integer('first_seq'),
     provider: text('provider').notNull(),
+    // The session's login: null for the harness's default, else the account folder's name.
+    account: text('account'),
+    // The login's plan as its usage reading named it when the row was written, or null.
+    plan: text('plan'),
     model: text('model'),
     source: text('source').notNull(),
     status: text('status').notNull(),

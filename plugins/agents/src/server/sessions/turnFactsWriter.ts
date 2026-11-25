@@ -2,6 +2,7 @@ import { and, asc, eq, sql } from 'drizzle-orm'
 import { createLogger, describeError, type PluginDatabase } from '@acorn/plugin-api/node'
 import * as schema from '../../node/schema'
 import type { AgentUsage } from '../../contract/wire.ts'
+import type { AgentUsageSnapshot } from '../../shared/usage'
 import { parseStoredEvent } from './ledgerFold'
 import { computeToolCallFacts, computeTurnFacts, type TurnFacts, type TurnFactsInput } from './turnFacts'
 
@@ -41,11 +42,26 @@ const usageBefore = (tx: Transaction, sessionId: string, ordinal: number): Agent
   }
 }
 
+/** The plan a login's latest usage reading named, or null. A null account is the harness's default. */
+export type PlanOf = (provider: string, account: string | null) => string | null
+
+/** Looks plans up in a usage snapshot. A harness with extra accounts has no row for its default login,
+ *  because the usage service reads only the accounts then, so such a session gets no plan. */
+export const plansIn =
+  (snapshot: AgentUsageSnapshot | null | undefined): PlanOf =>
+  (provider, account) =>
+    snapshot?.providers.find((row) => row.provider === provider && (row.accountName ?? null) === account)?.plan ?? null
+
 /**
  * Reads one turn, works out its facts and its tool calls, and stores them in the caller's transaction.
  * Returns the turn's row, or null when the turn is gone or never ran.
  */
-export function writeTurnFacts(tx: Transaction, turnId: string, projectId: string | null): TurnFacts | null {
+export function writeTurnFacts(
+  tx: Transaction,
+  turnId: string,
+  projectId: string | null,
+  planOf: PlanOf = () => null,
+): TurnFacts | null {
   const head = tx
     .select({
       turn: {
@@ -60,6 +76,8 @@ export function writeTurnFacts(tx: Transaction, turnId: string, projectId: strin
       },
       taskId: schema.agentSessions.taskId,
       provider: schema.agentSessions.providerId,
+      // Pinned when the session was created (`sessionAccount`).
+      account: sql<string | null>`json_extract(${schema.agentSessions.configJson}, '$.account')`,
     })
     .from(schema.agentTurns)
     .innerJoin(schema.agentSessions, eq(schema.agentTurns.sessionId, schema.agentSessions.id))
@@ -85,6 +103,7 @@ export function writeTurnFacts(tx: Transaction, turnId: string, projectId: strin
   const input: TurnFactsInput = {
     ...head,
     projectId,
+    plan: planOf(head.provider, head.account),
     events,
     requests: requests.map((request) => ({ ...request, blocked: Boolean(request.blocked) })),
     usageBefore: usageBefore(tx, head.turn.sessionId, head.turn.ordinal),
@@ -109,6 +128,8 @@ export type TurnFactsPorts = {
   db: PluginDatabase
   /** The task's project, read from core. Null when core no longer knows the task. */
   projectOf(taskId: string): Promise<string | null>
+  /** The usage service's latest snapshot, without starting a read. Absent or null names no plan. */
+  usage?(): AgentUsageSnapshot | null
   /** After a row commits. */
   written(facts: TurnFacts): void
 }
@@ -160,7 +181,8 @@ export class TurnFactsWriter {
       .get()
     if (!row) return
     const projectId = await this.ports.projectOf(row.taskId)
-    const facts = db.transaction((tx) => writeTurnFacts(tx, turnId, projectId))
+    const planOf = plansIn(this.ports.usage?.())
+    const facts = db.transaction((tx) => writeTurnFacts(tx, turnId, projectId, planOf))
     if (facts) this.ports.written(facts)
   }
 }

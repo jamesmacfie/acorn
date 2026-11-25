@@ -1246,6 +1246,21 @@
         "provider": {
           "type": "string"
         },
+        "account": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plan": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "billing": {
+          "type": "string"
+        },
         "model": {
           "type": [
             "string",
@@ -1378,6 +1393,9 @@
         "ordinal",
         "firstSeq",
         "provider",
+        "account",
+        "plan",
+        "billing",
         "model",
         "source",
         "status",
@@ -1476,6 +1494,53 @@
         "choices": {
           "kind": "dynamic",
           "dependsOn": []
+        }
+      },
+      {
+        "pointer": "/account",
+        "origin": "declared",
+        "label": "Login",
+        "description": "The session's account folder, or null for the harness's own login.",
+        "query": {
+          "operators": [
+            "eq"
+          ],
+          "sortable": false
+        }
+      },
+      {
+        "pointer": "/plan",
+        "origin": "declared",
+        "label": "Plan",
+        "description": "The login's plan as its usage reading named it when the row was written, such as Claude Max."
+      },
+      {
+        "pointer": "/billing",
+        "origin": "declared",
+        "label": "Billing",
+        "description": "How the login pays: by the token on an API key, under a subscription plan, or not known.",
+        "query": {
+          "operators": [
+            "eq"
+          ],
+          "sortable": false
+        },
+        "choices": {
+          "kind": "static",
+          "values": [
+            {
+              "id": "api",
+              "label": "API key"
+            },
+            {
+              "id": "plan",
+              "label": "Plan"
+            },
+            {
+              "id": "unknown",
+              "label": "Unknown"
+            }
+          ]
         }
       },
       {

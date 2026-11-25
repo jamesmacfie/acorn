@@ -20,6 +20,7 @@ and `(session_id, started_at)`:
 | `turn_id`, `session_id`, `task_id`, `project_id` | Identity. `project_id` comes from core's `tasks.load` when the row is written, and is null when core no longer knows the task |
 | `ordinal`, `first_seq` | The turn's number in its session, and the sequence of its first event, so a reader can name the turn and link to it |
 | `provider`, `model`, `source`, `status` | The session's provider, the model the turn's policy names (`modelAtTurn`), the turn's source, and its final status |
+| `account`, `plan` | The session's login, null for the harness's own, and the plan that login's usage reading named when the row was written, or null. See [login and plan](#login-and-plan) |
 | `started_at`, `completed_at`, `active_ms` | The turn's times, and the time between them |
 | `first_output_ms` | From the start to the turn's first assistant message, reasoning, or tool event. Null when it produced none |
 | `approval_wait_ms`, `approvals` | The time from creation to resolution of the turn's permission and question requests, summed and counted |
@@ -92,6 +93,18 @@ down, because a harness restarted, counts from zero again.
 
 On October 20, 2026, Claude Code reported cost and context counts and no token counts. Codex
 reported token counts and no cost.
+
+### Login and plan
+
+`account` is the account folder the session started under, read from its `config_json`. `plan` comes
+from the usage service's last snapshot (`AgentUsageService.latest`), looked up by provider and
+account. The writer never starts a usage read, so a turn that settles before anyone opened the
+Agent pane's usage gets no plan. A harness with extra accounts has no reading for its default login,
+so a session on that login gets none either.
+
+The plan is stamped when the row is written, so a later switch of plan doesn't relabel spend that
+was billed. A backfill has no plan from the past, so it gives old rows today's: it takes the last
+snapshot, or reads one fresh for the active user, once per pass.
 
 ## When rows are written
 

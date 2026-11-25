@@ -286,6 +286,7 @@ export const agentsPlugin = (dataDir: string, deps: AgentsPluginDeps): NodePlugi
         // account, and an account switch must not be served from a cached value.
         currentUserId: () => core.identity.active(),
         notice: (notice) => ctx.events.notice(notice),
+        usage: usageService,
         usageLimitResetAt: async (providerId, account) => {
           const userId = core.identity.active()
           if (!userId) return null

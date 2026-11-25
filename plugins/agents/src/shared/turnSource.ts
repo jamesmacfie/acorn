@@ -31,6 +31,36 @@ const turnShape = sourceShape([
     choices: { kind: 'dynamic', dependsOn: [] },
   },
   {
+    key: 'account',
+    type: 'string',
+    nullable: true,
+    label: 'Login',
+    description: "The session's account folder, or null for the harness's own login.",
+    query: equals,
+  },
+  {
+    key: 'plan',
+    type: 'string',
+    nullable: true,
+    label: 'Plan',
+    description: "The login's plan as its usage reading named it when the row was written, such as Claude Max.",
+  },
+  {
+    key: 'billing',
+    type: 'string',
+    label: 'Billing',
+    description: 'How the login pays: by the token on an API key, under a subscription plan, or not known.',
+    query: equals,
+    choices: {
+      kind: 'static',
+      values: [
+        { id: 'api', label: 'API key' },
+        { id: 'plan', label: 'Plan' },
+        { id: 'unknown', label: 'Unknown' },
+      ],
+    },
+  },
+  {
     key: 'model',
     type: 'string',
     nullable: true,

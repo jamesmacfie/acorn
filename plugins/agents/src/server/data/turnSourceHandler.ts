@@ -28,6 +28,7 @@ const fields = {
     '/projectId': facts.projectId,
     '/provider': facts.provider,
     '/model': facts.model,
+    '/account': facts.account,
   },
 }
 const optionColumns: Record<string, typeof facts.provider | typeof facts.model> = {
@@ -54,6 +55,12 @@ export function turnCost(row: TurnFactsRow, preferences: AgentPricingPreferences
   )
   return { costUsd, costSource }
 }
+
+/** How a login pays, from the plan its usage reading named. Claude's collector names an API key
+ *  `Claude API`. Codex reads no plan for an API key, because it serves rate limits only to a ChatGPT
+ *  login, so a Codex plan is always a subscription and an API-key Codex login is unknown. */
+export const billingOf = (plan: string | null): 'api' | 'plan' | 'unknown' =>
+  plan === null ? 'unknown' : plan === 'Claude API' ? 'api' : 'plan'
 
 /** How full the turn's context got, as a percentage of its window. */
 export const contextPeak = (row: TurnFactsRow): number | null =>
@@ -109,6 +116,7 @@ export function createTurnSourceHandler(
             ...row,
             ...turnCost(row, preferences),
             contextPeak: contextPeak(row),
+            billing: billingOf(row.plan),
             taskTitle: task?.title ?? null,
             projectName: task?.projectName ?? null,
           },

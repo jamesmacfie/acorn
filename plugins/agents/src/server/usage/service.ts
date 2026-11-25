@@ -44,6 +44,8 @@ export type AgentUsageService = {
   /** Freshly confirm that every depleted quota for one harness has a known future reset, then return
    *  the latest of those resets. `null` means the runtime cannot schedule safely. */
   depletedUntil(options: { userId: string; providerId: string; account?: string | null }): Promise<number | null>
+  /** The last snapshot read, whoever asked for it, without starting a read. */
+  latest(): AgentUsageSnapshot | null
 }
 
 function normalizeError(error: unknown): AgentUsageError {
@@ -249,5 +251,5 @@ export function createAgentUsageService(options: AgentUsageServiceOptions): Agen
     return Number.isFinite(resetAt) && resetAt > now() ? resetAt : null
   }
 
-  return { read, refreshProvider, depletedUntil }
+  return { read, refreshProvider, depletedUntil, latest: () => cached?.snapshot ?? null }
 }
