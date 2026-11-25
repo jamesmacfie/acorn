@@ -6,6 +6,7 @@ import { agentCostLineSessions, agentCostLines } from './costLinesSchema'
 import * as schema from '../../node/schema'
 import type { AgentAccounts } from '../accounts'
 import { readClaudeTranscript } from './claudeTranscript'
+import { codexCostRequests, codexLedgerRows } from './codexCostRequests'
 import { computeCostLines, type CostLine, type CostRequest, type CostSource } from './costLines'
 
 // Writes the cost lines of a session's finished turns (docs/managed-agents/cost-lines.md), after the
@@ -27,16 +28,27 @@ const defaultClaudeHome = (): string => process.env.CLAUDE_CONFIG_DIR || join(ho
 
 type Session = { provider: string; ref: string | null; account: string | null }
 
-// Claude's tokens are only in its own transcript.
-async function sessionRequests(session: Session, ports: CostLinesPorts): Promise<CostSource | null> {
+// Claude's tokens are only in its own transcript. Codex reports them, so its ledger has them, until the
+// retention pass removes the session's history.
+async function sessionRequests(
+  db: PluginDatabase,
+  sessionId: string,
+  session: Session,
+  turns: readonly Turn[],
+  ports: CostLinesPorts,
+): Promise<CostSource | null> {
   if (session.provider === 'claude' && session.ref) {
     const home = session.account ? ports.accounts.home('claude', session.account) : defaultClaudeHome()
     return readClaudeTranscript(home, session.ref)
   }
+  if (session.provider === 'codex') {
+    const models = new Map(turns.map((turn) => [turn.turnId, turn.model]))
+    return codexCostRequests(codexLedgerRows(db, sessionId), (turnId) => (turnId && models.get(turnId)) || 'unknown')
+  }
   return null
 }
 
-type Turn = { turnId: string; startedAt: number; completedAt: number }
+type Turn = { turnId: string; model: string | null; startedAt: number; completedAt: number }
 
 /** Each request goes to the first finished turn that ended at or after it, so a background subagent
  *  that finishes between turns lands with the next one. A request before the first turn started, or
@@ -72,6 +84,7 @@ export async function writeSessionCostLines(
       taskId: facts.taskId,
       projectId: facts.projectId,
       provider: facts.provider,
+      model: facts.model,
       startedAt: facts.startedAt,
       completedAt: facts.completedAt,
     })
@@ -80,7 +93,7 @@ export async function writeSessionCostLines(
     .orderBy(asc(facts.completedAt))
     .all()
   if (!session || !turns.length) return 0
-  const source = await sessionRequests(session, ports)
+  const source = await sessionRequests(db, sessionId, session, turns, ports)
   const lines = source ? computeCostLines(assignTurns(source, turns), source.threads) : []
   const byTurn = new Map<string, CostLine[]>()
   for (const line of lines) byTurn.set(line.turn, [...(byTurn.get(line.turn) ?? []), line])
@@ -138,7 +151,7 @@ export async function backfillCostLines(
     SELECT f.session_id AS id
     FROM agent_turn_facts f
     LEFT JOIN agent_cost_line_sessions c ON c.session_id = f.session_id
-    WHERE f.provider = 'claude'
+    WHERE f.provider IN ('claude', 'codex')
     GROUP BY f.session_id
     HAVING max(c.version) IS NULL OR max(c.version) < ${COST_LINES_VERSION}
       OR max(c.covered_through) < max(f.completed_at)

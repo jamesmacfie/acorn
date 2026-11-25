@@ -84,6 +84,15 @@ A response spans one record per content block, each carrying the response's usag
 message ID and request ID, as `deduplicateClaudeUsage` does. The reader skips the `api-request`
 records, which hold whole prompts. It measures text and drops it.
 
+**Codex.** Codex reports running token totals, so `codexCostRequests` in
+`plugins/agents/src/server/sessions/codexCostRequests.ts` reads them from the ledger. Each usage report
+is one request: the difference from the report before it, by `usageDeltas`, the rule turn facts use.
+A report's calls are the tool calls that started since the thread's previous report, and their results
+enter the next request. A child thread reports its totals on its subagent's roster row, so each child
+is a thread of its own, named by its subagent ID. SQLite returns only sizes and names, and only a user
+message's text reaches JavaScript, to measure its Acorn context. The retention pass removes a session's
+ledger, so a Codex session's lines can be written only while its history remains.
+
 ## When lines are written
 
 `TurnFactsWriter` writes a turn's facts, then reads its session and writes its cost lines, outside
@@ -113,7 +122,13 @@ Deleting a session removes its lines and its row in `agent_cost_line_sessions`
   reference get no lines.
 - Prices come from the price table, which has no one-hour cache-write, long-context, or fast-mode
   price.
-- Each write parses the session's whole transcript on the Node's main thread.
+- Each write parses the session's whole transcript, or reads its whole ledger, on the Node's main
+  thread.
+- Codex's compaction isn't marked in the ledger, so a Codex thread carries every piece across it.
+  The scaling to the measured context shrinks them instead.
+- A Codex usage report with no turn of its own, such as one from a steered turn, goes to the next
+  finished turn by time. Turn facts count only a turn's own reports, so that turn's lines can hold more
+  tokens than its facts.
 
 ## Measurements
 
