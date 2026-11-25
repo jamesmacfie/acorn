@@ -108,8 +108,8 @@ const TOKEN_TONE = { file: 'accent', command: 'warn', skill: 'ok', context: 'neu
 export default function AgentComposer(props: {
   session: AgentSession
   disabled?: boolean
-  /** Startup keeps the draft editable, but cannot accept a turn until metadata and defaults settle. */
-  submitDisabled?: boolean
+  /** The provider is still connecting. Sending queues the turn; its settings are left to the server. */
+  starting?: boolean
   /** Draws **Steer** beside **Send**, which queues the draft and hands it to the running turn. */
   steerable?: boolean
   /** Focus on navigation and answer explicit session selections. Only the Agent pane opts in,
@@ -298,8 +298,7 @@ export default function AgentComposer(props: {
     !capturingContext() &&
     !replacing() &&
     !contextBudget().overLimit &&
-    !props.disabled &&
-    !props.submitDisabled
+    !props.disabled
 
   async function send(steer = false) {
     const owner = capture()
@@ -316,8 +315,7 @@ export default function AgentComposer(props: {
       owner.state.uploading() ||
       owner.state.capturing() ||
       owner.state.replacing() ||
-      props.disabled ||
-      props.submitDisabled
+      props.disabled
     )
       return
     // Resolved now, from the same reading that coloured them, so what was underlined is what is sent.
@@ -328,7 +326,8 @@ export default function AgentComposer(props: {
     await submitTurn({
       origin: owner,
       paths: files.paths(),
-      policy: effectivePolicy(),
+      // Startup options may still be the provider's defaults, so the driver applies the settled ones.
+      policy: props.starting ? {} : effectivePolicy(),
       refreshContext: () => refreshAutomaticContext(owner, automaticKey, previousAutomaticContext, dismissedPayload),
       captureReferences: () =>
         captureReferences({ taskId: owner.session.taskId, sessionId: owner.session.id }, references),
@@ -576,7 +575,7 @@ export default function AgentComposer(props: {
                 size="sm"
                 width="auto"
                 value={option.currentValue ?? ''}
-                disabled={props.disabled || props.submitDisabled}
+                disabled={props.disabled || props.starting}
                 onChange={(value) => void updateOption(option, value)}
                 options={option.values.map((value) => ({
                   value: value.value,
@@ -745,7 +744,7 @@ export default function AgentComposer(props: {
                     size="sm"
                     width="auto"
                     value={option.currentValue ?? ''}
-                    disabled={props.disabled || props.submitDisabled}
+                    disabled={props.disabled || props.starting}
                     onChange={(value) => void updateOption(option, value)}
                     options={option.values.map((value) => ({
                       value: value.value,
@@ -869,7 +868,7 @@ export default function AgentComposer(props: {
           tone="accent"
           size="sm"
           busy={sending()}
-          title={props.submitDisabled ? 'Wait for the agent to finish connecting.' : undefined}
+          title={props.starting ? 'The agent is still connecting. Your message waits until it is ready.' : undefined}
           disabled={!canSubmit()}
           onPress={() => void send()}
         >

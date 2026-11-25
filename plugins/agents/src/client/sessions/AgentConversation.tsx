@@ -259,7 +259,7 @@ function SessionConversation(input: {
               disabled={
                 props.composerDisabled || current().controller !== 'acorn' || current().runtimeState === 'archived'
               }
-              submitDisabled={agentSessionIsStarting(current())}
+              starting={agentSessionIsStarting(current())}
               steerable={steerable()}
               autoFocus={props.autoFocus}
               previousAutomaticContext={previousAutomaticContext()}

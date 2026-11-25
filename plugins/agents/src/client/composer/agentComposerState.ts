@@ -1,7 +1,7 @@
 import { runtimeStarting, type AgentSession } from '../../contract/wire.ts'
 
-/** The provider is still establishing an input-ready protocol session. Drafting remains local and
- * available during these states, but submitting would race startup metadata and saved defaults. */
+/** The provider is still establishing an input-ready protocol session. A turn sent now waits in the
+ * queue, and carries no model or effort, so startup metadata cannot override the saved defaults. */
 export function agentSessionIsStarting(session: Pick<AgentSession, 'runtimeState'>): boolean {
   return runtimeStarting(session.runtimeState)
 }

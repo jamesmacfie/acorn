@@ -24,7 +24,7 @@ describe('agentComposerDisabledMessage', () => {
     expect(message('acorn', 'ready', false)).toBeUndefined()
   })
 
-  it('keeps a startup draft editable while submission waits for readiness', () => {
+  it('treats the connecting states as startup', () => {
     for (const runtimeState of ['creating', 'connecting', 'replaying', 'reconnecting'] as const) {
       expect(agentSessionIsStarting({ runtimeState })).toBe(true)
     }
