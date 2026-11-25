@@ -42,8 +42,9 @@ export class ProviderEventMaterializer {
     attributedEvent: AgentDriverEvent,
   ): Promise<AgentNormalizedEvent[]> {
     const { acornTurnId: _turnId, ...providerEvent } = attributedEvent
-    // ManagedAgentEngine rewrites one it knows as the steered turn's message before this point.
-    if (providerEvent.type === 'steer_taken') return []
+    // ManagedAgentEngine rewrites both before this point: a steer it knows as the steered turn's
+    // message, and the agent's own activity as the session's state.
+    if (providerEvent.type === 'steer_taken' || providerEvent.type === 'provider_activity') return []
     if (providerEvent.type === 'generated_artifact') {
       if (providerEvent.bytes.byteLength === 0 || providerEvent.bytes.byteLength > MAX_GENERATED_ARTIFACT_BYTES) {
         return [

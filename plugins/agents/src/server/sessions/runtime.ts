@@ -773,8 +773,10 @@ export class ManagedAgentRuntime {
         await this.engine.record(sessionId, null, { type: 'session_state', state: 'stopped' })
         return
       }
-      // A working session can have no active turn. Settle it so queued input can dispatch.
+      // A working session can have no active turn, when the agent started work of its own after one
+      // ended. Stop that work, and settle the session so queued input can dispatch.
       if (!session || !['working', 'waiting', 'cancelling'].includes(session.runtimeState)) return
+      if (live) await this.engine.withCurrentSessionHandle(live.generation, (handle) => handle.cancel())
       await this.store.expirePendingRequests(sessionId)
       await this.engine.record(sessionId, null, { type: 'session_state', state: 'ready' })
       void this.engine.pump()

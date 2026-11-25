@@ -904,6 +904,12 @@ export class ManagedAgentEngine {
       if (text === undefined || !turnId) return
       event = { type: 'user_message', text, steeredTurnId: event.turnId }
     }
+    // Work the agent started by itself after our turn ended. A turn of ours owns the state while it
+    // runs, and the agent's idle can arrive after the next turn has already started.
+    if (event.type === 'provider_activity') {
+      if (live.activeTurnId || live.admissionTurnId) return
+      event = { type: 'session_state', state: event.busy ? 'working' : 'ready' }
+    }
     if (event.type === 'request' || event.type === 'permission_request' || event.type === 'input_request') {
       const session = await this.store.requireSession(sessionId)
       const turn = turnId ? await this.store.turn(turnId) : null
@@ -1017,6 +1023,8 @@ export class ManagedAgentEngine {
       if (turnId) void this.goals.get().then((goals) => goals.check(sessionId, turnId))
       void this.pump()
     }
+    // The agent finished work of its own, and a turn queued behind it can go now.
+    if (event.type === 'session_state' && event.state === 'ready' && !turnId) void this.pump()
   }
 
   /** The known key values a tool call's input carried, looked up against its task folder's env files

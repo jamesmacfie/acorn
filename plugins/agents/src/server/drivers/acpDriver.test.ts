@@ -120,7 +120,7 @@ describe('the generic ACP driver describes a harness before it starts one', () =
         mcpServers: [],
         noProviderExecutionHistory: false,
         onEvent: (event) => {
-          if (event.type !== 'generated_artifact' && event.type !== 'steer_taken')
+          if (event.type !== 'generated_artifact' && event.type !== 'steer_taken' && event.type !== 'provider_activity')
             events.push(event.type === 'permission_request' || event.type === 'input_request' ? event.request : event)
         },
         onClosed: () => {},
@@ -177,7 +177,7 @@ describe('the generic ACP driver describes a harness before it starts one', () =
       mcpServers: [],
       noProviderExecutionHistory: false,
       onEvent: (event) => {
-        if (event.type !== 'generated_artifact' && event.type !== 'steer_taken')
+        if (event.type !== 'generated_artifact' && event.type !== 'steer_taken' && event.type !== 'provider_activity')
           events.push(event.type === 'permission_request' || event.type === 'input_request' ? event.request : event)
       },
       onClosed: () => {},
@@ -216,7 +216,7 @@ describe('the generic ACP driver describes a harness before it starts one', () =
         mcpServers: [],
         noProviderExecutionHistory: !history,
         onEvent: (event) => {
-          if (event.type !== 'generated_artifact' && event.type !== 'steer_taken')
+          if (event.type !== 'generated_artifact' && event.type !== 'steer_taken' && event.type !== 'provider_activity')
             events.push(event.type === 'permission_request' || event.type === 'input_request' ? event.request : event)
         },
         onClosed: () => {},
@@ -252,7 +252,7 @@ describe('the generic ACP driver describes a harness before it starts one', () =
         mcpServers: [],
         noProviderExecutionHistory: false,
         onEvent: (event) => {
-          if (event.type !== 'generated_artifact' && event.type !== 'steer_taken')
+          if (event.type !== 'generated_artifact' && event.type !== 'steer_taken' && event.type !== 'provider_activity')
             events.push(event.type === 'permission_request' || event.type === 'input_request' ? event.request : event)
         },
         onClosed: () => {},
@@ -303,7 +303,7 @@ describe('the generic ACP driver describes a harness before it starts one', () =
       mcpServers: [],
       noProviderExecutionHistory: false,
       onEvent: (event) => {
-        if (event.type !== 'generated_artifact' && event.type !== 'steer_taken')
+        if (event.type !== 'generated_artifact' && event.type !== 'steer_taken' && event.type !== 'provider_activity')
           events.push(event.type === 'permission_request' || event.type === 'input_request' ? event.request : event)
       },
       onClosed: () => {},
@@ -489,7 +489,7 @@ describe('a question the agent stopped waiting for is released with the turn', (
       mcpServers: [],
       noProviderExecutionHistory: false,
       onEvent: (event) => {
-        if (event.type !== 'generated_artifact' && event.type !== 'steer_taken')
+        if (event.type !== 'generated_artifact' && event.type !== 'steer_taken' && event.type !== 'provider_activity')
           events.push(event.type === 'permission_request' || event.type === 'input_request' ? event.request : event)
       },
       onClosed: () => {},
@@ -634,6 +634,52 @@ describe('steering through an adapter that queues prompts', () => {
       await handle.sendTurn({ turn: { id: 'turn-1' } as never, input: text('quick'), attachments: {} })
       await expect(handle.steer!(steered)).resolves.toBe('missed')
       expect(transcript(events)).toEqual(['working:quick', 'turn_completed'])
+    } finally {
+      await handle.stop()
+    }
+  })
+})
+
+// Claude Code starts work of its own after a turn ends, when a background command finishes. Its
+// `running` and `idle` are the only sign of that work, so the driver passes them on outside a prompt.
+describe('work the agent starts itself after a turn', () => {
+  it('reports it busy and then idle, and a cancel reaches it', async () => {
+    const events: AgentDriverEvent[] = []
+    const handle = await new AcpDriver({
+      id: 'stub',
+      profileId: 'stub',
+      label: 'Stub',
+      spawn: { entry: () => fileURLToPath(new URL('./__fixtures__/selfWakingAcpAgent.mjs', import.meta.url)) },
+    }).start({
+      session: sessionWithRef(''),
+      cwd: process.cwd(),
+      env: {},
+      mcpServers: [],
+      noProviderExecutionHistory: false,
+      onEvent: (event) => {
+        events.push(event)
+      },
+      onClosed: () => {},
+    })
+    const seen = () =>
+      events.flatMap((event) =>
+        event.type === 'provider_activity'
+          ? [`busy:${event.busy}:${event.acornTurnId}`]
+          : event.type === 'assistant_message' || event.type === 'turn_completed'
+            ? [event.type === 'turn_completed' ? 'turn_completed' : event.text]
+            : [],
+      )
+
+    try {
+      await handle.sendTurn({ turn: { id: 'turn-1' } as never, input: [{ type: 'text', text: 'go' }], attachments: {} })
+      await vi.waitFor(() => expect(seen()).toContain('woke'))
+      await handle.cancel()
+      await vi.waitFor(() => expect(seen()).toContain('busy:false:null'))
+      // The prompt's own running and idle say nothing: its turn already covers them. Busy follows the
+      // turn's end, though the agent's first words may land before it.
+      const said = seen()
+      expect(said.filter((entry) => entry.startsWith('busy'))).toEqual(['busy:true:null', 'busy:false:null'])
+      expect(said.indexOf('busy:true:null')).toBeGreaterThan(said.indexOf('turn_completed'))
     } finally {
       await handle.stop()
     }

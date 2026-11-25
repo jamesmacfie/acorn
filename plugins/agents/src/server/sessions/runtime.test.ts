@@ -23,7 +23,13 @@ import type {
   AgentProviderDescriptor,
   AgentSession,
 } from '../../contract/wire.ts'
-import type { AgentDriver, AgentDriverSession, AgentDriverStartOptions, AgentDriverTurnOptions } from '../drivers/types'
+import type {
+  AgentDriver,
+  AgentDriverEvent,
+  AgentDriverSession,
+  AgentDriverStartOptions,
+  AgentDriverTurnOptions,
+} from '../drivers/types'
 import { AgentDriverRegistry } from '../drivers/registry'
 import { FakeAgentDriver } from '../drivers/fake'
 import { ManagedAgentRuntime } from './runtime'
@@ -356,7 +362,7 @@ class TrailingEventDriver extends FakeAgentDriver {
     return super.start(options)
   }
 
-  async push(event: AgentNormalizedEvent): Promise<void> {
+  async push(event: AgentDriverEvent): Promise<void> {
     await this.#emit?.(event)
   }
 }
@@ -1294,6 +1300,71 @@ describe('managed agent runtime conformance', () => {
     await driver.push({ type: 'session_state', state: 'working' })
     expect((await read()).session.runtimeState).toBe('working')
     await runtime.cancelTurn(session.id)
+    expect((await read()).session.runtimeState).toBe('ready')
+  })
+
+  it('shows work the provider starts itself between turns, and holds the queue behind it', async () => {
+    const seed = await seedTask(testDb, dataDir)
+    const cancel = vi.fn(async () => {})
+    class SelfWakingDriver extends TrailingEventDriver {
+      override async start(options: AgentDriverStartOptions): Promise<AgentDriverSession> {
+        const handle = await super.start(options)
+        const original = handle.cancel.bind(handle)
+        return Object.assign(handle, { cancel: async () => (await cancel(), original()) })
+      }
+    }
+    const driver = new SelfWakingDriver({ holdTurns: true })
+    const registry = new AgentDriverRegistry()
+    registry.registerNative('fake', () => driver)
+    runtime = new ManagedAgentRuntime({
+      db: pluginDb.db,
+      dataDir,
+      core,
+      internalEnv: () => ({}),
+      secrets: SECRETS,
+      currentUserId: () => null,
+      registry,
+    })
+    const session = await runtime.createSession({
+      taskId: seed.taskId,
+      providerId: 'fake',
+      profileId: 'fake',
+      kind: 'interactive',
+      config: {},
+    })
+    const enqueue = () =>
+      runtime!.enqueueTurn(session.id, {
+        input: [{ type: 'text', text: 'Go.' }],
+        source: 'interactive',
+        effectivePolicy: { providerDefault: true },
+        idempotencyKey: randomUUID(),
+      })
+    const read = () => runtime!.wait(session.id, 0, 'ready', 0)
+    const activity = (busy: boolean) => driver.push({ type: 'provider_activity', busy, acornTurnId: null })
+
+    // While a turn of ours runs, the provider's own idle can't settle the session.
+    await enqueue()
+    await vi.waitFor(async () => expect((await read()).session.runtimeState).toBe('working'))
+    await activity(false)
+    expect((await read()).session.runtimeState).toBe('working')
+    driver.finishTurns()
+    await vi.waitFor(async () => expect((await read()).session.runtimeState).toBe('ready'))
+
+    // Between turns, it shows as working, and a queued message waits for it to finish.
+    await activity(true)
+    expect((await read()).session.runtimeState).toBe('working')
+    const queued = await enqueue()
+    const started = async () => (await read()).events.some((record) => record.turnId === queued.id)
+    expect(await started()).toBe(false)
+    await activity(false)
+    await vi.waitFor(async () => expect(await started()).toBe(true))
+    driver.finishTurns()
+    await vi.waitFor(async () => expect((await read()).session.runtimeState).toBe('ready'))
+
+    // Stop interrupts the provider, not just the session's state.
+    await activity(true)
+    await runtime.cancelTurn(session.id)
+    expect(cancel).toHaveBeenCalledTimes(1)
     expect((await read()).session.runtimeState).toBe('ready')
   })
 

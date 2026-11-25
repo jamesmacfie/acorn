@@ -62,12 +62,23 @@ type AgentDriverSteerTaken = {
   turnId: string
 }
 
+/**
+ * The agent started or finished work that no prompt from us asked for, such as Claude Code waking
+ * itself when a background command ends. Driver-only: the runtime turns it into the session's state
+ * when no turn of ours is running, and drops it when one is.
+ */
+type AgentDriverProviderActivity = {
+  type: 'provider_activity'
+  busy: boolean
+}
+
 export type AgentDriverEvent = (
   | AgentNormalizedEvent
   | AgentDriverGeneratedArtifact
   | AgentDriverPermissionRequest
   | AgentDriverInputRequest
   | AgentDriverSteerTaken
+  | AgentDriverProviderActivity
 ) & {
   /** Driver-owned attribution. Null explicitly means no managed turn; absent uses the live turn. */
   acornTurnId?: string | null
