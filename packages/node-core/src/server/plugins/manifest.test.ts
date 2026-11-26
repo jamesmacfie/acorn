@@ -1287,6 +1287,29 @@ describe('chrome descriptors', () => {
     expect(source({ panels: {}, onSelect: { verb: 'openPane', pane: 'board' } }).success).toBe(true)
   })
 
+  it("carries a region's default panels, and refuses one from a source the region doesn't show", () => {
+    const source = (panels: Record<string, unknown>) =>
+      manifest({
+        frames: [PANE],
+        sources: [{ id: 's', label: 'S', order: 1, items: '/v1/p/board/rail-items', panels }],
+      })
+    const defaults = [
+      { source: 'board:cards', starter: 'Cards by status' },
+      { source: 'agents:turns', starter: 'Spend this month by project' },
+    ]
+    const parsed = source({ sources: ['board:cards', 'agents:turns'], defaults })
+    expect(parsed.success && parsed.data.contributions.sources[0]!.panels?.defaults).toEqual(defaults)
+    // With no list, the host's own-sources rule decides at draw time.
+    expect(source({ defaults: [defaults[0]] }).success).toBe(true)
+
+    expect(messages(source({ sources: ['board:cards'], defaults }))).toContain('not one of the sources')
+    expect(paths(source({ sources: ['board:cards'], defaults }))).toContain(
+      'contributions.sources.0.panels.defaults.1.source',
+    )
+    expect(source({ defaults: [{ source: 'cards', starter: 'Cards' }] }).success).toBe(false)
+    expect(source({ defaults: [{ source: 'board:cards', starter: 'Cards', at: 0 }] }).success).toBe(false)
+  })
+
   it('carries a source empty state, bounds its message and narrows its action', () => {
     const source = (emptyState: unknown) =>
       manifest({

@@ -6,6 +6,8 @@ import {
   emptyDashboards,
   adoptUnscoped,
   adoptUnscopedHome,
+  claimRegionDefaults,
+  regionDefaultsDue,
   hydrateDashboards,
   homeTabIdOf,
   homeTabs,
@@ -612,5 +614,33 @@ describe('adopting the unscoped board', () => {
     // Home's unscoped boards aren't this region's to move.
     expect(first.placements.home).toEqual(['a'])
     expect(adoptUnscoped(first, sidebar('w2'))).toBe(first)
+  })
+})
+
+describe('region defaults', () => {
+  const region = (workspaceId?: string) => ({ surface: 'plugin-region' as const, ownerId: 'costs:costs', workspaceId })
+  const state = (placements: Record<string, string[]>, layouts: Record<string, Record<string, never>> = {}) => ({
+    ...emptyDashboards(),
+    placements,
+    layouts,
+  })
+
+  it("are due only on a workspace's first draw, with nothing stored and nothing to adopt", () => {
+    expect(regionDefaultsDue(state({}), region('w1'))).toBe(true)
+    // An emptied board is still the person's.
+    expect(regionDefaultsDue(state({ 'plugin-region/costs%3Acosts/w1': [] }), region('w1'))).toBe(false)
+    expect(regionDefaultsDue(state({}, { 'plugin-region/costs%3Acosts/w1': {} }), region('w1'))).toBe(false)
+    // A board composed with no workspace known is adopted instead.
+    expect(regionDefaultsDue(state({ 'plugin-region/costs%3Acosts': ['a'] }), region('w1'))).toBe(false)
+    expect(regionDefaultsDue(state({}), region())).toBe(false)
+    // Another workspace's board says nothing about this one.
+    expect(regionDefaultsDue(state({ 'plugin-region/costs%3Acosts/w2': ['a'] }), region('w1'))).toBe(true)
+  })
+
+  it('are claimed once, by marking the board stored before anything is published', () => {
+    hydrateDashboards(emptyDashboards())
+    expect(claimRegionDefaults(region('w1'))).toBe(true)
+    expect(dashboards().placements['plugin-region/costs%3Acosts/w1']).toEqual([])
+    expect(claimRegionDefaults(region('w1'))).toBe(false)
   })
 })

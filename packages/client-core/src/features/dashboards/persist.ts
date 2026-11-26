@@ -353,6 +353,29 @@ export function adoptUnscopedHome(state: DashboardState, workspaceId: string): D
   return { ...adopted, tabs: named.map((tab) => (tab.workspaceId === undefined ? { ...tab, workspaceId } : tab)) }
 }
 
+// ── A region's first draw ─────────────────────────────────────────────────────────────────────
+
+/** Whether a region's board in `scope`'s workspace has never been stored, so its declared default
+ *  panels are due. An empty placement list counts as stored: it's what a board the person emptied
+ *  leaves, and what `claimRegionDefaults` writes. A waiting unscoped board is adopted instead. */
+export function regionDefaultsDue(state: DashboardState, scope: PlacementScope): boolean {
+  const has = (key: string) => !!(state.placements[key] || state.layouts[key])
+  return (
+    !!scope.workspaceId &&
+    !has(placementScopeKey(scope)) &&
+    !has(placementScopeKey({ ...scope, workspaceId: undefined }))
+  )
+}
+
+/** Marks the board stored before any default is published, so the defaults are placed once, a draw
+ *  that runs again meanwhile adds nothing, and a default the person removes later never comes back.
+ *  True when this call claimed it. */
+export function claimRegionDefaults(scope: PlacementScope): boolean {
+  if (!regionDefaultsDue(dashboards(), scope)) return false
+  setDashboards((state) => ({ ...state, placements: { ...state.placements, [placementScopeKey(scope)]: [] } }))
+  return true
+}
+
 export const adoptUnscopedHomeDashboards = (workspaceId: string): void =>
   void setDashboards((state) => adoptUnscopedHome(state, workspaceId))
 

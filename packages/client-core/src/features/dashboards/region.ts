@@ -11,7 +11,12 @@ export type PanelRegion = {
   fieldRole?: 'title' | 'status' | 'assignee' | 'url' | 'updated'
   views?: readonly PanelViewKind[]
   max: number
+  /** Starter panels placed the first time the region draws in a workspace (regionDefaults.ts). */
+  defaults?: readonly RegionDefault[]
 }
+
+/** A starter plan, named by its source and its title. */
+type RegionDefault = { source: string; starter: string }
 
 const DEFAULT_MAX = 4
 const fieldRoles = ['title', 'status', 'assignee', 'url', 'updated'] as const
@@ -29,6 +34,7 @@ export function panelRegion(pluginId: string, declared: PluginPanelRegion | unde
     ...(fieldRole && isFieldRole(fieldRole) ? { fieldRole } : {}),
     ...(views.length ? { views } : {}),
     max: declared?.max ?? DEFAULT_MAX,
+    ...(declared?.defaults?.length ? { defaults: declared.defaults } : {}),
   }
 }
 

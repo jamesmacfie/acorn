@@ -5,6 +5,7 @@ import { pushBackgroundError } from '../../features/notifications/notifications'
 import { savePref } from '../../features/settings/savePref'
 import {
   scopeIdFromStorageKey,
+  setPersistedStateRestored,
   storageKeyFor,
   stringifyPersistedValue,
   utf8Bytes,
@@ -145,6 +146,7 @@ export function createStartupRestore(options: StartupRestoreOptions): { restored
     performance.mark('acorn:restore:end')
     performance.measure('acorn:restore', 'acorn:restore:start', 'acorn:restore:end')
     setRestored(true)
+    setPersistedStateRestored(true)
     clientEvents.emit('boot:restored', { phases: [...PHASES] })
     setArmed(true)
   })

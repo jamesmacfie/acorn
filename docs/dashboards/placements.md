@@ -50,6 +50,41 @@ panels are host components and a frame is a separate realm. An aside shares the 
 with the cooperative kinds, but you fill it, not another plugin
 ([cooperative extension points](../plugins/cooperative-extension-points.md)).
 
+### Default panels
+
+A region can start full. Its `panels.defaults` lists starter panels, each named by its source as
+`<pluginId>:<sourceId>` and by the starter's title in that source's `starterPlans`:
+
+```json
+"panels": {
+  "sources": ["costs:spend"],
+  "max": 6,
+  "defaults": [
+    { "source": "costs:spend", "starter": "Spend by day this month" },
+    { "source": "costs:spend", "starter": "Most costly tools this month" }
+  ]
+}
+```
+
+The first time the region draws in a workspace that has nothing stored for it, the host places the
+defaults in order, each in the next free grid slot. Nothing stored means no placement list and no
+geometry under that workspace's key, and no unscoped board waiting for adoption. `PanelGrid` checks
+`regionDefaultsDue` in `persist.ts` only after startup restore, because before it an empty board may
+only be one that hasn't loaded. `claimRegionDefaults` then writes an empty placement list before
+anything is published. So the defaults go in once, and after that the board is the person's: a
+default they remove doesn't come back, and a region with panels gets nothing added.
+
+`placeRegionDefaults` in `regionDefaults.ts` takes each default down the Add panel path. It describes
+the source in the workspace, takes the starter through `checkedStarters`, and publishes it with
+`addNewPanel`, which checks the region again. Each default reads the region's workspace, every one of
+its inline sources included. The launcher moves only the starter's own source, so a starter that also
+reads another source would otherwise read the whole Node. A default the region refuses, a title the
+source doesn't describe, and one that fails to publish are skipped, never forced in, and the region
+stops at its `max`. The manifest parse refuses a default whose source isn't in the region's `sources`.
+Without a `sources` list, the region's other rule decides at draw time: its own plugin's sources, or
+any source with its `fieldRole`. A default that fails, such as
+one tried while the Node is offline, isn't tried again.
+
 A region's constraints are one small vocabulary (`region.ts`): which sources, a required field role,
 which views, and a maximum panel count, four by default. The constraints check only publication
 metadata, without fetching records. A region with no constraint accepts any panel. They're enforced

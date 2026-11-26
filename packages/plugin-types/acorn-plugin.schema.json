@@ -1200,6 +1200,33 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 12
+                  },
+                  "defaults": {
+                    "description": "Starter panels placed in order on the region's first draw in a workspace, each reading that workspace. A refused one is skipped.",
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^[^:]+:.+$",
+                          "description": "`<pluginId>:<sourceId>`, from `sources`."
+                        },
+                        "starter": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "A starter plan's title in that source."
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "starter"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 }
               },
@@ -3161,6 +3188,33 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 12
+                  },
+                  "defaults": {
+                    "description": "Starter panels placed in order on the region's first draw in a workspace, each reading that workspace. A refused one is skipped.",
+                    "maxItems": 12,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "pattern": "^[^:]+:.+$",
+                          "description": "`<pluginId>:<sourceId>`, from `sources`."
+                        },
+                        "starter": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "A starter plan's title in that source."
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "starter"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 }
               },

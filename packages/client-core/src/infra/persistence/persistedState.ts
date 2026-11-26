@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js'
 import { activeNodeId } from '../node/activeNode'
 import { Registry } from '../../kit/lib/state/registry'
 
@@ -29,6 +30,11 @@ export type PersistedStateSlice<T> = {
 }
 
 export const persistedStateRegistry = new Registry<PersistedStateSlice<unknown>>('persisted-state')
+
+/** True once startup has hydrated every slice from the Node, so a slice's value is what was stored,
+ *  not its empty default. A slice the Node holds no value for never hydrates, so this is the only way
+ *  to tell "nothing stored" from "not loaded yet". */
+export const [persistedStateRestored, setPersistedStateRestored] = createSignal(false)
 
 // Every slice codec parses the same way: a persisted value arrives as a JSON string, but an
 // already-decoded value can arrive as the object itself. Malformed input returns undefined; codecs

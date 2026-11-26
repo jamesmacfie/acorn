@@ -1,10 +1,11 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack, type JSX } from 'solid-js'
 import { useQueryClient } from '@tanstack/solid-query'
 import type { PanelPlan } from '@acorn/protocol/dashboards.ts'
 import { Button, SectionHeader } from '../../kit/components/primitives'
 import Icon from '../../kit/components/content/Icon'
 import { toast } from '../notifications/toast'
 import { activeCacheId } from '../../infra/node/activeNode'
+import { persistedStateRestored } from '../../infra/persistence/persistedState'
 import { applyMove, applyResize, COLS, sizeFor, sizePresets, type PanelLayout, type Rect } from './layout'
 import type { PanelDefinition, PanelId } from './model'
 import { dashboardRecoveryStore } from './dashboardRecovery'
@@ -21,6 +22,7 @@ import { panelGridHeight, panelPlaceholderStyle, panelSlotStyle } from './panelG
 import { regionAllows, regionHasRoom, type PanelRegion } from './region'
 import {
   adoptUnscopedDashboards,
+  claimRegionDefaults,
   dashboards,
   homeTabs,
   homeTabScope,
@@ -367,6 +369,18 @@ export default function PanelGrid(props: {
     ...(props.region ? { region: props.region } : {}),
     queryClient,
     recovery: dashboardRecoveryStore(typeof localStorage === 'undefined' ? undefined : localStorage),
+  })
+  // The first draw of a region in a workspace with nothing stored places the defaults its manifest
+  // declares. Never before restore, when an empty board might only be one that hasn't loaded.
+  createEffect(() => {
+    const { region, scope } = props
+    const workspaceId = scope.workspaceId
+    if (!region?.defaults || !workspaceId || !persistedStateRestored()) return
+    if (!untrack(() => claimRegionDefaults(scope))) return
+    const context = untrack(publishing)
+    void import('./regionDefaults').then(({ placeRegionDefaultsAt }) =>
+      placeRegionDefaultsAt({ ...scope, workspaceId }, region, context),
+    )
   })
   const openStudio = (dashboardId: string) => setTypedEditing({ dashboardId })
 

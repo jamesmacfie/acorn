@@ -95,7 +95,10 @@ the text but doesn't search. Both hosts share this behavior through
 A source can offer a panel area beside its list instead of a detail pane: a dashboard the person
 composes, under constraints the source declares in `panels`
 ([placements](../dashboards/placements.md)). A source declaring both `panels` and a `navigate`
-`onSelect` is a parse error, because the detail half of the browse is drawn in that rectangle.
+`onSelect` is a parse error, because the detail half of the browse is drawn in that rectangle. Set
+`panels.defaults` to have the host place starter panels the first time the region draws in a
+workspace ([default panels](../dashboards/placements.md#default-panels)). A `pane.aside` takes the same
+key.
 
 A device-held source uses `tree: { list, detail }` instead of a route ([device-held
 plugins](./client-half.md#device-held-plugins)). The list's mount props carry `collapsed`, which is

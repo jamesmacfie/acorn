@@ -174,8 +174,32 @@ export const panelRegion = z
       .describe('The views a person may pick for a panel here. Leave it out to allow every view.'),
     // How many panels fit. A region is a corner of somebody else's surface, so the owner sets a ceiling.
     max: z.number().int().min(1).max(12).default(4).describe('How many panels fit in the region.'),
+    // Placed once, on a workspace's first draw. After that the person's board wins.
+    defaults: z
+      .array(
+        z
+          .object({
+            source: z
+              .string()
+              .regex(/^[^:]+:.+$/)
+              .max(200)
+              .describe('`<pluginId>:<sourceId>`, from `sources`.'),
+            starter: z.string().min(1).max(200).describe("A starter plan's title in that source."),
+          })
+          .strict(),
+      )
+      .max(12)
+      .optional()
+      .describe(
+        "Starter panels placed in order on the region's first draw in a workspace, each reading that workspace. A refused one is skipped.",
+      ),
   })
   .superRefine((region, ctx) => {
+    // A default the region would refuse can never be placed.
+    region.defaults?.forEach((entry, index) => {
+      if (region.sources && !region.sources.includes(entry.source))
+        ctx.addIssue({ code: 'custom', path: ['defaults', index, 'source'], message: 'not one of the sources' })
+    })
     // A list and a role requirement answer the same question two ways, so honouring both would mean
     // inventing an and/or the declaration doesn't state.
     if (region.sources && region.fieldRole) {
