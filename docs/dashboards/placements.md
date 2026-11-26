@@ -74,8 +74,11 @@ only be one that hasn't loaded. `claimRegionDefaults` then writes an empty place
 anything is published. So the defaults go in once, and after that the board is the person's: a
 default they remove doesn't come back, and a region with panels gets nothing added.
 
-`placeRegionDefaults` in `regionDefaults.ts` takes each default down the Add panel path. It describes
-the source in the workspace, takes the starter through `checkedStarters`, and publishes it with
+`placeRegionDefaults` in `regionDefaults.ts` takes each default down the Add panel path. It binds the
+source as a pick in the launcher would, with no clicks (`defaultPickScope`): the source's account
+when it has exactly one, and a derived source's inputs through `defaultInputBindings`. A default
+that would still need the person to choose an account is skipped. Then it describes the source in
+the workspace, takes the starter through `checkedStarters`, and publishes it with
 `addNewPanel`, which checks the region again. Each default reads the region's workspace, every one of
 its inline sources included. The launcher moves only the starter's own source, so a starter that also
 reads another source would otherwise read the whole Node. A default the region refuses, a title the

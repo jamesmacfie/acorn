@@ -1,7 +1,16 @@
+import type { Integration } from '@acorn/protocol/api.ts'
 import type { PanelPlan } from '@acorn/protocol/dashboards.ts'
-import type { DataSourceDescription, DataSourceQuery } from '@acorn/protocol/dataSources.ts'
+import type { DataSourceDescription, DataSourceQuery, DataSourceScope } from '@acorn/protocol/dataSources.ts'
+import { integrationsOptions } from '../../infra/queries'
 import { createLogger } from '../../infra/telemetry/logger'
-import { dataSourceQueryOptions } from '../dataSources/queries'
+import { dataSourceCatalogOptions, dataSourceQueryOptions } from '../dataSources/queries'
+import {
+  defaultInputBindings,
+  sourceKey,
+  unboundInputs,
+  usableConnections,
+  type CatalogSource,
+} from '../dataSources/sourceEntries'
 import { dashboardClient } from './dashboardClient'
 import { addNewPanel } from './panelPublish'
 import { panelsAt, type PlacementScope } from './persist'
@@ -21,6 +30,32 @@ export type RegionDefaultPorts = {
   add(plan: PanelPlan): Promise<unknown>
   /** How many panels the region shows now, for its `max`. */
   placed(): number
+  /** The workspace's source catalog and the Node's accounts, which the launcher picks from too. */
+  catalog(): Promise<readonly CatalogSource[]>
+  connections(): Promise<readonly Integration[]>
+}
+
+/** The scope a person's pick of this source would have with no clicks, as the Add panel launcher builds
+ *  it: the source's one usable account, and a derived source's inputs bound by `defaultInputBindings`.
+ *  Undefined when the Node doesn't list the source, or a pick would still need the person to choose. */
+export function defaultPickScope(
+  key: string,
+  sources: readonly CatalogSource[],
+  connections: readonly Integration[],
+  workspaceId: string,
+): DataSourceScope | undefined {
+  const source = sources.find((candidate) => sourceKey(candidate) === key)
+  if (!source) return undefined
+  const usable = usableConnections(connections, source.providerId)
+  if (source.providerId && usable.length !== 1) return undefined
+  const inputs = defaultInputBindings(source, sources, connections)
+  const scope: DataSourceScope = {
+    workspaceId,
+    parameters: {},
+    ...(source.providerId ? { connectionId: usable[0]!.id } : {}),
+    ...(inputs ? { inputs } : {}),
+  }
+  return unboundInputs(source, scope, sources).length ? undefined : scope
 }
 
 /** Every inline source of the plan reading `workspaceId`. The launcher moves only the starter's own
@@ -54,22 +89,30 @@ const inlineSources = (plan: PanelPlan): string[] =>
   )
 
 /** Places the region's defaults in order and returns the titles placed. A default the region refuses,
- *  whose source has no starter by that title, or that fails to publish, is skipped. It stops at `max`. */
+ *  that would need an account chosen, whose source has no starter by that title, or that fails to
+ *  publish, is skipped. It stops at `max`. */
 export async function placeRegionDefaults(
   region: PanelRegion,
   workspaceId: string,
   ports: RegionDefaultPorts,
 ): Promise<string[]> {
   const placed: string[] = []
+  let lists: Promise<[readonly CatalogSource[], readonly Integration[]]> | undefined
   for (const entry of region.defaults ?? []) {
     if (!regionHasRoom(region, ports.placed())) break
     if (!regionAllowsSource(region, entry.source)) continue
     const split = entry.source.indexOf(':')
-    const picked = {
-      source: { pluginId: entry.source.slice(0, split), sourceId: entry.source.slice(split + 1) },
-      scope: { workspaceId, parameters: {} },
-    }
     try {
+      const [sources, connections] = await (lists ??= Promise.all([ports.catalog(), ports.connections()]))
+      const scope = defaultPickScope(entry.source, sources, connections, workspaceId)
+      if (!scope) {
+        log.warn(`${entry.source} needs an account chosen, or isn't on this Node, so '${entry.starter}' is skipped`)
+        continue
+      }
+      const picked = {
+        source: { pluginId: entry.source.slice(0, split), sourceId: entry.source.slice(split + 1) },
+        scope,
+      }
       const starters = await checkedStarters(await ports.describe(picked), picked, ports.validate)
       const starter = starters.find((candidate) => candidate.title === entry.starter)
       if (!starter) {
@@ -105,5 +148,12 @@ export function placeRegionDefaultsAt(
     validate: (plan) => dashboardClient(nodeId, publishing.scope).validate(plan),
     add: (plan) => addNewPanel({ ...publishing, plan, placement: scope }),
     placed: () => panelsAt(scope).filter((panel) => regionAllows(region, panel)).length,
+    catalog: async () =>
+      (
+        await queryClient.fetchQuery(
+          dataSourceCatalogOptions(nodeId, { workspaceId: scope.workspaceId, parameters: {} }),
+        )
+      ).sources,
+    connections: async () => (await queryClient.fetchQuery(integrationsOptions(true))).integrations,
   })
 }
