@@ -49,7 +49,10 @@ export function ListDetail(props: LayoutProps) {
   // A pane that never offered the control must not come back collapsed because it once did, or a
   // stored flag from an earlier build leaves a rail nobody can widen.
   const collapsed = () => !narrow && props.collapsible === true && stored()
-  const [view, setView] = createNarrowView(() => props.selection)
+  const [view, setView] = createNarrowView(
+    () => props.selection,
+    () => props.selectionScope,
+  )
   const listHidden = () => props.hidden?.includes('list') === true
   // A hidden list leaves the detail alone on screen, narrow or not, so there is nothing to go back to.
   const showList = () => !listHidden() && (!narrow || view() === 'list')

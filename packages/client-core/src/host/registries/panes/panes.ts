@@ -146,6 +146,12 @@ export type PaneLayoutContribution<M = undefined> = PaneCommon & {
    * works on a phone before its author adds this.
    */
   selection?: (task: Task, model: M) => string | null
+  /**
+   * `list-detail` only: which list `selection` belongs to, for a pane whose list changes under it, such
+   * as one tab per list. A key that changes along with the scope is a different list's, not a pick, so
+   * the narrow layout stays where it is.
+   */
+  selectionScope?: (task: Task, model: M) => string
 }
 
 /** What the host tells a pane's model about the pane it belongs to. */
@@ -310,6 +316,9 @@ function drawLayout(entry: PaneLayoutContribution<any>, owner?: string): PaneCon
             // A getter for the reason `hidden` is: the selection moves without the pane redrawing.
             get selection() {
               return entry.selection?.(props.task, model())
+            },
+            get selectionScope() {
+              return entry.selectionScope?.(props.task, model())
             },
             get scrollScope() {
               return props.task.id

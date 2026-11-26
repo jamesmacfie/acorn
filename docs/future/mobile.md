@@ -58,8 +58,6 @@ These were seen during the phases, mostly in Chromium at 390 by 844, and left al
 - The agent pane's header row overflows sideways at 390 pixels and cuts off the usage chip.
 - A pane that opens on its detail shows two back arrows stacked at the top: the phone's own, back to the
   task list, and the layout's **Back**, back to the list.
-- In Git, switching to a tab that remembers a selection can push that tab's detail, because the selection
-  key changed.
 - HTTP's results take two taps, because a loaded plugin's pane can't report a selection, so the layout
   keeps the list and offers **Show detail**.
 - The phone can't forget a plugin trust decision. A denial stays until the site's storage is cleared.
