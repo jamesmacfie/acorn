@@ -25,13 +25,16 @@ control character. A bare user name such as `git@` is fine. Git saves the URL in
 login: a credential helper for HTTPS, or its SSH agent.
 
 The folder is `<parentDir>/<name>`. `name` defaults to the URL's last path segment without `.git`.
-The Node refuses a target that exists and isn't an empty folder before Git runs. It clones into a
+The Node refuses a target that exists and isn't an empty folder before Git runs, and a second clone into
+the same folder, or into the same placeholder, while the first one runs. It clones into a
 hidden sibling, `.<name>.acorn-clone-<cloneId>`, with `--no-recurse-submodules`,
 `GIT_ALLOW_PROTOCOL=https:ssh`, and `GIT_LFS_SKIP_SMUDGE=1`, then renames it into place. A failed clone
 deletes the hidden folder, so the target never holds half a clone. If the project can't be added after
 the rename, the folder stays and the error says so. A clone has 30 minutes. At most three run at once
-and the rest wait. Stopping the Node stops them, and a Node that dies mid-clone leaves its hidden
-folder behind.
+and the rest wait. Stopping the Node stops them. A Node that dies mid-clone leaves its hidden folder
+behind, and the next clone into the same parent folder removes any hidden clone folder older than an
+hour. That's twice the time a clone may take, so a clone another Node on the machine is running stays
+untouched.
 
 The project row is created as `project add` creates one, with the same workspace rules and
 invalidations. A plugin can instead give the clone to a project with no folder yet with

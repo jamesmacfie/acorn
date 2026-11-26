@@ -10,7 +10,7 @@ sources:
   - packages/client-core/src/features/workspaces/ProjectTable.tsx
   - packages/client-core/src/features/workspaces/WorkspaceIconEditor.tsx
   - packages/client-core/src/features/settings/ProjectConfigTabs.tsx
-checked: '16e0211b0'
+checked: '598a08b77'
 ---
 
 This page covers adding projects, choosing between grouped workspaces and separate projects, hiding

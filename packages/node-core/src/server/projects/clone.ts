@@ -2,8 +2,9 @@
 // folder as a project (docs/workspaces-and-tasks/clone-runs.md). The route answers as
 // soon as a run starts, because a large clone outlasts any one request.
 //
-// Process-local, like archive runs (../storage/archiveRuns.ts). A restart drops every record, and the
-// hidden folder of a clone it interrupted stays on disk under a name that says what it is.
+// Process-local, like archive runs (../storage/archiveRuns.ts). A restart drops every record. The hidden
+// folder of a clone it interrupted stays on disk under a name that says what it is, until the next clone
+// into the same parent folder removes it (`removeAbandoned`).
 import { randomUUID } from 'node:crypto'
 import { readdir, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
@@ -72,6 +73,29 @@ const isFreeTarget = (path: string): Promise<boolean> =>
 
 type Run = { startedAt: number; result?: CloneResult; finishedAt?: number; done: Promise<void> }
 const runs = new Map<string, Run>()
+// What each running clone holds: its target folder and the placeholder it fills, if any. Two clones of
+// one repository would otherwise race for the same folder or fill the same row twice.
+const claimed = new Set<string>()
+
+// A hidden clone folder, as `cloneAndRegister` names it.
+const HIDDEN_CLONE = /^\..+\.acorn-clone-[0-9a-f-]{36}$/
+// Older than any clone may run, so no live clone is in it, whichever Node on this machine started it.
+const ABANDONED_AFTER_MS = 2 * CLONE_TIMEOUT_MS
+
+/** Removes the hidden folders a Node left in `parentDir` when it stopped mid-clone. */
+async function removeAbandoned(parentDir: string): Promise<void> {
+  const entries = await readdir(parentDir, { withFileTypes: true }).catch(() => [])
+  const cutoff = Date.now() - ABANDONED_AFTER_MS
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !HIDDEN_CLONE.test(entry.name)) continue
+    const path = join(parentDir, entry.name)
+    const found = await stat(path).catch(() => null)
+    if (!found || found.mtimeMs >= cutoff) continue
+    await rm(path, { recursive: true, force: true }).catch((error: unknown) =>
+      log.warn(`couldn't remove the abandoned clone folder ${path}: ${describeError(error).message}`),
+    )
+  }
+}
 const shutdown = new AbortController()
 let running = 0
 const queued: Array<() => void> = []
@@ -109,9 +133,18 @@ export async function startCloneRun(
   if (!(await isDirectory(input.parentDir)))
     return { ok: false, error: `${input.parentDir} doesn't exist on this Node.` }
   const target = join(input.parentDir, name)
-  if (!(await isFreeTarget(target))) return { ok: false, error: `${target} already exists and isn't empty.` }
+  const claims = [`folder:${target}`, ...(input.fillProjectId ? [`project:${input.fillProjectId}`] : [])]
+  if (claimed.has(claims[0]!)) return { ok: false, error: `A clone into ${target} is already running.` }
+  if (claims[1] && claimed.has(claims[1])) return { ok: false, error: 'This project is already being cloned.' }
+  // Claimed before the folder check awaits, so a second call made meanwhile is refused above.
+  for (const claim of claims) claimed.add(claim)
+  if (!(await isFreeTarget(target))) {
+    for (const claim of claims) claimed.delete(claim)
+    return { ok: false, error: `${target} already exists and isn't empty.` }
+  }
 
   prune()
+  await removeAbandoned(input.parentDir)
   const cloneId = randomUUID()
   const run: Run = { startedAt: Date.now(), done: Promise.resolve() }
   run.done = inSlot(() => cloneAndRegister(cloneId, input, name, context))
@@ -123,6 +156,7 @@ export async function startCloneRun(
     .then((result) => {
       run.result = result
       run.finishedAt = Date.now()
+      for (const claim of claims) claimed.delete(claim)
     })
   runs.set(cloneId, run)
   return { ok: true, cloneId }

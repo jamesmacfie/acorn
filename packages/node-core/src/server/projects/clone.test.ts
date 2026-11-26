@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -173,6 +173,47 @@ describe('clone runs', () => {
     expect(await finish(started.cloneId)).toMatchObject({ state: 'finished', result: { ok: false } })
     expect(readdirSync(parent())).toEqual([])
     expect(t.db.select().from(schema.projects).all()).toEqual([])
+  })
+
+  it('refuses a second clone into the same folder, or into the same placeholder, while the first runs', async () => {
+    const placeholder = await createProjectRef(t.db, {
+      name: 'web',
+      repository: { host: 'example.com', path: 'acme/web' },
+    })
+    const context = { db: t.db, ownerId: '', protocols }
+    const [first, sameFolder] = await Promise.all([
+      startCloneRun({ url: `file://${origin}`, parentDir: parent(), fillProjectId: placeholder.id }, context),
+      startCloneRun({ url: `file://${origin}`, parentDir: parent() }, context),
+    ])
+    expect(sameFolder).toEqual({ ok: false, error: `A clone into ${join(parent(), 'web')} is already running.` })
+    const samePlaceholder = await startCloneRun(
+      { url: `file://${origin}`, parentDir: parent(), name: 'other', fillProjectId: placeholder.id },
+      context,
+    )
+    expect(samePlaceholder).toEqual({ ok: false, error: 'This project is already being cloned.' })
+    if (!first.ok) throw new Error(first.error)
+    await finish(first.cloneId)
+    // Finished, so the placeholder is free again, and only the folder being full refuses this one.
+    expect(await startCloneRun({ url: `file://${origin}`, parentDir: parent() }, context)).toEqual({
+      ok: false,
+      error: `${join(parent(), 'web')} already exists and isn't empty.`,
+    })
+  })
+
+  it('removes a hidden folder an earlier Node left, once it is older than any clone may run', async () => {
+    const abandoned = join(parent(), '.web.acorn-clone-00000000-0000-4000-8000-000000000000')
+    const recent = join(parent(), '.web.acorn-clone-11111111-1111-4111-8111-111111111111')
+    mkdirSync(abandoned)
+    mkdirSync(recent)
+    const old = new Date(Date.now() - 3 * 60 * 60_000)
+    utimesSync(abandoned, old, old)
+    const started = await startCloneRun(
+      { url: `file://${origin}`, parentDir: parent(), name: 'checkout' },
+      { db: t.db, ownerId: '', protocols },
+    )
+    if (!started.ok) throw new Error(started.error)
+    await finish(started.cloneId)
+    expect(readdirSync(parent()).sort()).toEqual(['.web.acorn-clone-11111111-1111-4111-8111-111111111111', 'checkout'])
   })
 
   it('refuses the file protocol unless the caller allows it', async () => {
