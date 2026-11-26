@@ -24,6 +24,7 @@ const REPORT: NodeStorageReport = {
   rssBytes: 300 * 1024 * 1024,
   coreDatabaseBytes: 5 * 1024 * 1024,
   pluginDatabases: [{ plugin: 'agents', bytes: 1300 * 1024 * 1024 }],
+  pluginDataFolders: [{ plugin: 'voice', bytes: 640 * 1024 * 1024 }],
   blobCacheBytes: 40 * 1024 * 1024,
 }
 
@@ -55,6 +56,8 @@ describe('Settings → Storage and memory', () => {
     expect(text).toContain('about 300 MB')
     expect(text).toContain('agents plugin')
     expect(text).toContain('1.3 GB')
+    expect(text).toContain('voice plugin files')
+    expect(text).toContain('640 MB')
     expect(text).toContain('40 MB')
     expect(text).toContain('143')
   })

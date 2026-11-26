@@ -16,9 +16,7 @@ neither. `installer.test.ts` checks uninstall.
   fixtures that spell out a full permission block didn't change.
 - A compiled plugin doesn't get one. It already runs with the Node's file access.
 
-## What's left
-
-- The plugin page in Settings doesn't show the folder's size yet.
+Settings > **Storage and memory** lists each data folder's size as **<plugin> plugin files**.
 
 ## Checkpoint
 

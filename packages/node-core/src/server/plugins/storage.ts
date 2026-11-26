@@ -45,7 +45,9 @@ export const pluginDbPath = (dataDir: string, plugin: string): string =>
 /** The folder a loaded plugin with `permissions.node.dataFolder` may write. Backups skip it, because
  *  they copy only the databases. */
 export const pluginDataFolder = (dataDir: string, plugin: string): string =>
-  join(resolve(dataDir), 'plugin-data', plugin)
+  join(resolve(dataDir), PLUGIN_DATA_DIR, plugin)
+
+export const PLUGIN_DATA_DIR = 'plugin-data'
 
 /** Give a renamed built-in the database it had under its old id. Moves the files once, before
  *  anything opens either one, and does nothing when there is no old database or the new id already

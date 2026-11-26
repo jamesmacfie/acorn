@@ -32,6 +32,8 @@ export type NodeStorageReport = {
   rssBytes: number
   coreDatabaseBytes: number
   pluginDatabases: { plugin: string; bytes: number }[]
+  /** Each loaded plugin's data folder, such as a downloaded model. Absent from an older Node. */
+  pluginDataFolders?: { plugin: string; bytes: number }[]
   blobCacheBytes: number
 }
 export const coreStorageRoute = '/v1/core/storage'

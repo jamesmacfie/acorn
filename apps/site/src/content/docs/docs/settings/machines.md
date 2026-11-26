@@ -28,7 +28,7 @@ covers:
   - telemetry
   - sentry-telemetry
   - storage
-checked: 'd3093a7d4'
+checked: '16e0211b0'
 ---
 
 This page lists every setting in **Settings** > **Machines**. **Nodes** is stored on **This device**,
@@ -116,7 +116,8 @@ What the Node holds in memory and on disk. Nothing to set except:
 
 The **Agents** section shows running and idle agents, their memory, and the size of attachments and
 artifacts, with a link to **Harnesses and defaults**. **Node process** shows the Node's own memory, and
-**Disk** shows the core database, each plugin's database, and the blob cache.
+**Disk** shows the core database, each plugin's database, each plugin's own files, such as a
+downloaded speech model, and the blob cache.
 
 ## In the terminal
 

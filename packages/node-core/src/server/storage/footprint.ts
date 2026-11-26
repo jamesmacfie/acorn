@@ -4,7 +4,7 @@ import { count } from 'drizzle-orm'
 import type { NodeStorageReport } from '@acorn/protocol/api.ts'
 import type { AppDatabase } from '../db'
 import { schema } from '../db'
-import { PLUGIN_DB_DIR } from '../plugins/storage'
+import { PLUGIN_DATA_DIR, PLUGIN_DB_DIR } from '../plugins/storage'
 import { resolveDatabasePath } from './paths'
 import { createLogger, describeError } from '../telemetry/logger'
 import { capabilityId, type CapabilityRegistry } from '../pluginHost/capabilities'
@@ -55,15 +55,27 @@ async function pluginDatabases(dir: string): Promise<{ plugin: string; bytes: nu
   return sizes.sort((a, b) => b.bytes - a.bytes || a.plugin.localeCompare(b.plugin))
 }
 
+// One folder per plugin that asked for `permissions.node.dataFolder`, holding whatever it keeps there.
+async function pluginDataFolders(dir: string): Promise<{ plugin: string; bytes: number }[]> {
+  const names = await readdir(dir, { withFileTypes: true })
+    .then((entries) => entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name))
+    .catch(() => [] as string[])
+  const sizes = await Promise.all(
+    names.map(async (plugin) => ({ plugin, bytes: await directoryBytes(join(dir, plugin)) })),
+  )
+  return sizes.sort((a, b) => b.bytes - a.bytes || a.plugin.localeCompare(b.plugin))
+}
+
 type DiskSizes = Omit<NodeStorageReport, 'rssBytes'>
 
 async function measureDisk(dataDir: string): Promise<DiskSizes> {
-  const [blobCacheBytes, coreDatabaseBytes, plugins] = await Promise.all([
+  const [blobCacheBytes, coreDatabaseBytes, plugins, folders] = await Promise.all([
     directoryBytes(join(dataDir, 'blobs')),
     databaseBytes(resolveDatabasePath(dataDir)),
     pluginDatabases(join(dataDir, PLUGIN_DB_DIR)),
+    pluginDataFolders(join(dataDir, PLUGIN_DATA_DIR)),
   ])
-  return { coreDatabaseBytes, pluginDatabases: plugins, blobCacheBytes }
+  return { coreDatabaseBytes, pluginDatabases: plugins, pluginDataFolders: folders, blobCacheBytes }
 }
 
 // How long one measurement is reused. The blob cache is thousands of files and each is a `stat`, and
