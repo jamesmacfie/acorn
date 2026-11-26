@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NodePluginState, PluginInputGrantState, PluginSkillState } from '@acorn/protocol/api.ts'
 import type { ActivePluginSnapshot, InstalledPluginInfo, PluginLoadFailure } from '../../plugins/loader'
 import type { AppEnv } from '../../middleware/auth'
@@ -1353,6 +1353,24 @@ describe('POST /scaffold', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ result: 'written', git: 'off' })
     expect(existsSync(join(target, 'acorn-plugin.json'))).toBe(true)
+  })
+
+  it('writes an audit row naming the plugin and the folder', async () => {
+    wire([])
+    const database = makeTestDb()
+    const target = folder()
+    await asDevice().request(
+      at('/scaffold', 'POST', scaffoldBody(target), KEY),
+      undefined,
+      testEnv({ DB: database.db }),
+    )
+    await vi.waitFor(async () =>
+      expect(await database.db.select().from(schema.audit)).toMatchObject([
+        { action: 'plugins.scaffolded', actor: 'device', subject: 'weather' },
+      ]),
+    )
+    const [row] = await database.db.select().from(schema.audit)
+    expect(JSON.parse(String(row!.details))).toEqual({ folder: target, kind: 'pane', git: 'off' })
   })
 
   it('answers not-empty for a folder that has anything in it', async () => {

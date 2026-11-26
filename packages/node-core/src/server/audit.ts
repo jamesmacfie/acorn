@@ -66,6 +66,8 @@ type CoreAuditAction =
   | 'plugins.installed'
   | 'plugins.updated'
   | 'plugins.uninstalled'
+  // Starter files for a new plugin written into a folder on this node, before any of it runs.
+  | 'plugins.scaffolded'
   // A loaded plugin's node half swapped in place, with no bytes arriving and no restart. It changes
   // which code is running, so it belongs on the same trail as the three above.
   | 'plugins.reloaded'

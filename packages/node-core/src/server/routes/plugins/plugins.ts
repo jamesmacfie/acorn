@@ -411,6 +411,16 @@ export const plugins = new Hono<AppEnv>()
         throw new BridgeError(400, 'bad_request', parsed.error.issues.map((issue) => issue.message).join('\n'))
       const result = await writePluginScaffold(scaffold, parsed.data)
       if (result === 'not-empty') throw new BridgeError(409, 'not-empty', 'The folder must be missing or empty.')
+      // Files written on the Node at a path the caller chose, so the trail says where.
+      auditRequest(c, {
+        action: 'plugins.scaffolded',
+        subject: parsed.data.pluginId,
+        details: {
+          folder: parsed.data.folder,
+          kind: parsed.data.kind,
+          git: typeof result.git === 'string' ? result.git : 'skipped',
+        },
+      })
       return result
     })
   })

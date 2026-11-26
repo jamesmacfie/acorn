@@ -160,5 +160,6 @@ when the Node has none. If a git step fails, the files stay and `skipped` says w
 with no git installed.
 
 The route is under the device-only `/v1/core/plugins` mount, so a task token gets 403. An agent that
-could call it could write files anywhere on the Node. It writes no audit row, because it installs
-nothing.
+could call it could write files anywhere on the Node. It installs nothing, but it writes files at a
+path the caller chose, so it records a `plugins.scaffolded` audit row with the plugin ID, the folder,
+the kind, and the git outcome.
