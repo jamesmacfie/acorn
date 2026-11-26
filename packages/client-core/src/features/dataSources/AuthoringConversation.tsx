@@ -597,7 +597,9 @@ function DockedConversation(props: {
 }) {
   return (
     <Stack gap="stack">
-      <Toolbar size="sm" ariaLabel="AI">
+      {/* A row of controls, not a bar: the dock pads its contents as the inspector does, and a bar's own
+          band and padding would draw a box inside that padding. */}
+      <Toolbar variant="actions">
         <ToolbarSpacer />
         <Menu
           ariaLabel="AI settings"

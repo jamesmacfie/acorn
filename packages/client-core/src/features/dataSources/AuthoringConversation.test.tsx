@@ -283,6 +283,8 @@ it('draws a docked conversation: turns, the proposal, and a composer, and sends 
     host,
   )
   await settle()
+  // Its controls are a plain row inside the dock's padding, not a bar with a band of its own.
+  expect(host.querySelector('.ui-toolbar')?.getAttribute('data-variant')).toBe('actions')
   const field = host.querySelector('textarea')!
   expect(field.placeholder).toBe('Ask for a change')
   expect(field.value).toBe('About Keep where Author is you: ')
