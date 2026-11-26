@@ -62,8 +62,6 @@ These were seen during the phases, mostly in Chromium at 390 by 844, and left al
   key changed.
 - HTTP's results take two taps, because a loaded plugin's pane can't report a selection, so the layout
   keeps the list and offers **Show detail**.
-- The drawer grip's arrow keys run backwards: ArrowUp shrinks the drawer. `createSplitDrag` flips the
-  key for `invert`, and the drawer's `onDelta` subtracts the delta again.
 - The phone can't forget a plugin trust decision. A denial stays until the site's storage is cleared.
 
 ## Check what nobody walked

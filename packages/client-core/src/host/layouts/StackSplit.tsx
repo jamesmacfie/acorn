@@ -28,8 +28,6 @@ export function StackSplit(props: LayoutProps) {
   let dragStart: number | null = null
   const drag = createSplitDrag({
     axis: 'y',
-    // Dragging the handle down shrinks `bottom`, so the arrow keys have to run the other way.
-    invert: true,
     label: `Resize ${props.label}`,
     onStart: () => {
       dragStart = height()

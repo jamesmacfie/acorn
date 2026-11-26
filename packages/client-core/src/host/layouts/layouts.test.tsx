@@ -133,6 +133,18 @@ describe('every layout draws the regions it is given, in order', () => {
     expect(host.querySelector('[role="separator"]')?.getAttribute('aria-orientation')).toBe('horizontal')
   })
 
+  it('stack-split: ArrowUp moves the handle up, which grows the bottom region', () => {
+    mount('stack-split', { regions: { top: text('top'), bottom: text('bottom') } })
+    const handle = host.querySelector<HTMLElement>('[role="separator"]')!
+    const bottom = host.querySelector<HTMLElement>('.layout-region-bottom')!
+    const height = () => parseFloat(bottom.style.height)
+    const before = height()
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    expect(height()).toBeGreaterThan(before)
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(height()).toBe(before)
+  })
+
   it('wizard draws the indicator and the controls around the step', () => {
     mount('wizard', {
       regions: { step: text('step') },
