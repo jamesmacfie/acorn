@@ -10,6 +10,7 @@ import { AccountError } from './accountError'
 import { pairedNodes } from './pairedNodes'
 import { pairWithNode, type Pairing } from './pairing'
 import { pairedVersion, setSignedOut } from './platform'
+import { PluginDecisions } from './PluginDecisions'
 
 /** The account's Nodes, and which of them this phone is paired with. Pairing runs here: the phone asks, and
  *  a device that is already paired shows the same three words and an Allow button. */
@@ -154,6 +155,7 @@ export function Nodes(props: { onOpen(nodeId: string): void; onBack?: () => void
             )}
           </Show>
         </Show>
+        <PluginDecisions />
       </main>
     </>
   )

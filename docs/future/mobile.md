@@ -60,7 +60,6 @@ These were seen during the phases, mostly in Chromium at 390 by 844, and left al
   task list, and the layout's **Back**, back to the list.
 - HTTP's results take two taps, because a loaded plugin's pane can't report a selection, so the layout
   keeps the list and offers **Show detail**.
-- The phone can't forget a plugin trust decision. A denial stays until the site's storage is cleared.
 
 ## Check what nobody walked
 
