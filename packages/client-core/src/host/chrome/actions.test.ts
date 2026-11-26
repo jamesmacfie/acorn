@@ -24,7 +24,7 @@ const { clientEvents, consumePaneIntent, evictPendingIntents } = await import('.
 const { setActiveTaskId, setSelectedSource } = await import('../../features/tasks/tasks')
 const { setTaskLookup } = await import('../../features/tasks/taskLookup')
 type Task = import('../../infra/queries').Task
-const { closePluginOverlay, pluginOverlayOpen } = await import('../frames/overlays')
+const { closePluginOverlay, pluginOverlayInvocation, pluginOverlayOpen } = await import('../frames/overlays')
 
 // The two verbs that decide where a rail row's detail appears. They are disjoint by manifest rule, and
 // this pins the runtime half of that:
@@ -139,6 +139,18 @@ describe('openOverlay', () => {
 
     closePluginOverlay()
     expect(pluginOverlayOpen('board', 'cards')).toBe(false)
+  })
+  it("carries the pressed rail row's ID, and nothing else of the row, as the overlay's item", () => {
+    runChromeAction(
+      { verb: 'openOverlay', overlay: 'breakdown' },
+      { pluginId: 'costs', nodeId: 'node-a', item: { id: 'task-7', title: 'Fix the build', badge: '$12' } },
+    )
+    expect(pluginOverlayInvocation()).toMatchObject({ pluginId: 'costs', surface: 'breakdown', item: 'task-7' })
+    expect(pluginOverlayInvocation()).not.toHaveProperty('input')
+    // A command names no row, so its overlay has none.
+    runChromeAction({ verb: 'openOverlay', overlay: 'breakdown' }, { pluginId: 'costs', nodeId: 'node-a' })
+    expect(pluginOverlayInvocation()).not.toHaveProperty('item')
+    closePluginOverlay()
   })
 })
 

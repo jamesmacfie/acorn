@@ -171,6 +171,11 @@ Commands, slot badges, context-menu rows, and a source's `emptyState` take the n
 needs a selected row, and `navigate` needs a routed project. A `search` command's `onSelect` also
 takes `navigate`, because picking a row supplies both halves of the address.
 
+`openOverlay` from a selected row, a rail source's `onSelect` or a `search` command's, opens the
+overlay with that row's ID as the frame's `bridge.context.item`, the ID an `openPane` from the row
+delivers. The frame learns nothing else of the row. Opened by a command or a badge, the overlay has no
+`item`.
+
 `surfaceAction` is the one verb whose effect lands inside a plugin. It delivers the command's own id
 to a region of one of the plugin's panes. It may only name a pane from the same manifest that draws a
 frame or tree region, and it's useful only on a command, because what it delivers is the command id.

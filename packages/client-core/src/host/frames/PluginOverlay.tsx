@@ -51,6 +51,7 @@ export default function PluginOverlay(props: PluginOverlayProps) {
                   binding={props.binding()}
                   hash={props.hash}
                   {...(open.input === undefined ? {} : { input: open.input })}
+                  {...(open.item === undefined ? {} : { item: open.item })}
                   onClose={(result) => (result === undefined ? closePluginOverlay() : closePluginOverlayWith(result))}
                 />
               </div>

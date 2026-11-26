@@ -18,8 +18,9 @@ export type PluginFrameContext = {
   projectId?: string
   /** Reference-panel surfaces only: the external item the panel was opened for. */
   refId?: string
-  /** The row a declarative rail source was selected on, present only when that selection is what
-   * created this frame. Later selections arrive through `onSelect`. */
+  /** The ID of the row a declarative rail source was selected on, present only when that selection is
+   * what created this frame: a pane it opened, or an overlay its `openOverlay` opened. Later selections
+   * into an open pane arrive through `onSelect`. */
   item?: string
   /** Overlay surfaces only, and only when a remote tree opened this one as its companion: what the
    * opener handed over, under 64 KiB. An overlay that needs a file gets its id here and fetches the

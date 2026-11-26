@@ -25,6 +25,9 @@ export type OverlayInvocation = {
   /** What the opener handed over, delivered to the frame as `bridge.context.input`. Absent when a
    *  command opened it, because a command has no instance to name. */
   input?: unknown
+  /** The ID of the rail row that opened it, delivered to the frame as `bridge.context.item`, the same
+   *  identity a pane opened from a row gets. Absent for a command and for a tree's companion. */
+  item?: string
   /** Called exactly once, with the frame's result or `null` for every dismissal. Absent for a command,
    *  which has nobody waiting. */
   settle?: (result: unknown | null) => void
@@ -41,11 +44,12 @@ const clear = (): void => {
   open?.settle?.(null)
 }
 
-/** The command verb's opener (../chrome/actions.ts). No input, no result: a command names a surface and
- *  nothing else, which is why it could never have addressed one attachment out of five. */
-export const openPluginOverlay = (pluginId: string, surface: string): void => {
+/** The verb's opener (../chrome/actions.ts). No input, no result: a command names a surface and nothing
+ *  else, which is why it could never have addressed one attachment out of five. A rail row names
+ *  itself, by its ID and nothing more of the row. */
+export const openPluginOverlay = (pluginId: string, surface: string, item?: string): void => {
   clear()
-  setCurrent({ id: `o${++seq}`, pluginId, surface })
+  setCurrent({ id: `o${++seq}`, pluginId, surface, ...(item === undefined ? {} : { item }) })
 }
 
 /**

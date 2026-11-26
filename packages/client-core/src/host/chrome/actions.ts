@@ -237,8 +237,9 @@ export async function runChromeAction(
       // No task check, unlike `openPane`: an overlay is a rectangle over the whole window, not a row in a
       // task's layout, which is why it is the one verb that works from anywhere. Whether the surface is
       // one this plugin declared was checked when the manifest was read and again on the device before
-      // registration, so nothing but a declared overlay can be named here.
-      openPluginOverlay(context.pluginId, action.overlay)
+      // registration, so nothing but a declared overlay can be named here. A rail row passes its ID, as
+      // `openPane` does, so the overlay knows which row was pressed and learns nothing else of it.
+      openPluginOverlay(context.pluginId, action.overlay, context.item?.id)
       return DONE
     case 'surfaceAction':
       // The one verb whose effect lands inside a plugin. No task check and no mount check: the event is
