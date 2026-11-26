@@ -7,7 +7,9 @@ import {
   type SurfaceHealthEntry,
 } from '../../kit/lib/telemetry/surfaceHealth'
 import { largeDiffFiles, largeDiffSource } from '../../testkit/largeDiff'
+import { requestFileScroll } from '../../host/registries/commands/clientEvents'
 import { installDiffLayout, type DiffLayoutModel } from './layout.helper'
+import { segmentOfLine } from './documentView'
 import type { DiffSource } from './source'
 
 // The reader's place through dynamic-block resizes, against the real pane and the generated fixture. The
@@ -134,6 +136,42 @@ async function threadAbove(): Promise<{ thread: HTMLElement; id: string }> {
 }
 
 describe('the diff reading place', () => {
+  it('holds a revealed line mid-screen while a thread between it and the top grows', async () => {
+    const files = [...largeDiffFiles('small', 1)]
+    const topology = largeDiffSource(files).topology()!
+    // A thread on the new side whose next line is in the same segment, outside the first file, so the
+    // thread draws just above the revealed line.
+    const found = files.slice(1).flatMap((file) => {
+      const entry = topology.files.find((candidate) => candidate.path === file.path)!
+      return file.threads
+        .filter((thread) => thread.side === 'RIGHT' && thread.line != null)
+        .filter((thread) => {
+          const ordinal = segmentOfLine(entry, 'new', thread.line!)
+          return ordinal >= 0 && segmentOfLine(entry, 'new', thread.line! + 1) === ordinal
+        })
+        .map((thread) => ({ path: file.path, thread }))
+    })[0]!
+    requestFileScroll({ routeKey: 'large-diff', path: found.path, line: found.thread.line! + 1 })
+    mount(largeDiffSource(files))
+    const id = `t:${found.thread.threadId}`
+    await vi.waitFor(() => expect(host.querySelector(`[data-block="${id}"]`)).not.toBeNull(), { timeout: 5_000 })
+    await settle()
+    const top = scroller().scrollTop
+
+    resize(id, 400)
+
+    // The thread grew by 280 between the top of the screen and the line, so the view follows the line.
+    expect(scroller().scrollTop).toBeCloseTo(top + 280, 0)
+
+    // Once the reader scrolls, the top of the screen is what stays put again.
+    readerScroll(-50)
+    await settle(200)
+    const after = scroller().scrollTop
+    resize(id, 120)
+    await settle(200)
+    expect(scroller().scrollTop).toBeCloseTo(after, 0)
+  }, 30_000)
+
   it('keeps the same row under the reader when a thread above them grows', async () => {
     mount()
     const { id } = await threadAbove()

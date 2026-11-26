@@ -72,6 +72,11 @@ change, it finds that place in the new geometry and makes at most one scroll wri
 - A block you're inside keeps its top where it was and grows or shrinks below.
 - A place whose item has gone, such as a collapsed file's segment, lands on that file's header.
 
+A line the diff was sent to, by a find match or a link such as **Show in diff**, is the exception. The
+layout puts it in the middle of the viewport and keeps that line there instead of the top, so a thread
+measured between the top and the line can't push the line away. Your own wheel, touch, pointer, or key
+input, or any other move the diff makes, ends the hold.
+
 The layout marks its own scroll writes until the next frame
 (`packages/client-core/src/kit/lib/timeline/scrollAuthor.ts`, shared with `Timeline`), and timestamps
 your wheel, touch, pointer, and key input. So a correction's scroll event never reads as you moving.
