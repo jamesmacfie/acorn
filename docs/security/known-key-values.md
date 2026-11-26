@@ -58,7 +58,8 @@ on reaches a running session after its next resume.
 **Commit and push.** The Git checks look up each line of every blob and tag message they read. A
 match is a high-confidence `known-value` finding that names the key, which refuses the commit or push
 with blocking on and takes the usual one-time allowance
-([Git](./secret-publication.md#git)).
+([Git](./secret-publication.md#git)). The Changes pane lists it as `known-value · <name>`, so the
+reader knows which key to rotate.
 
 ## What you see
 

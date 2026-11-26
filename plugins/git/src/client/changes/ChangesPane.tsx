@@ -521,14 +521,14 @@ function SecretFindings(props: {
               item={item}
               variant="stacked"
               label={`Open ${entry.label}`}
-              title={`${entry.finding.location}:${entry.finding.line}:${entry.finding.column} · ${entry.finding.rule}`}
+              title={`${entry.finding.location}:${entry.finding.line}:${entry.finding.column} · ${ruleLabel(entry.finding)}`}
               onPress={() => props.model.openFinding(entry.finding)}
             >
               <Text emphasis="mono">
                 {fileName(entry.finding.location)}:{entry.finding.line}
               </Text>
               <Text emphasis="muted">
-                {entry.finding.rule}
+                {ruleLabel(entry.finding)}
                 {directory(entry.finding.location) ? ` · ${directory(entry.finding.location)}` : ''}
               </Text>
             </Row>
@@ -538,6 +538,10 @@ function SecretFindings(props: {
     </Show>
   )
 }
+
+/** A finding's rule, with the key's name for a `known-value` finding, since the rule alone doesn't
+ *  say which key to rotate. */
+const ruleLabel = (finding: SecretFinding) => (finding.name ? `${finding.rule} · ${finding.name}` : finding.rule)
 
 /** What `Rows` hands a row of its collection: the roving tabindex, the id, and the focus callback. */
 type RowItem = Parameters<Parameters<typeof Rows>[0]['children']>[1]

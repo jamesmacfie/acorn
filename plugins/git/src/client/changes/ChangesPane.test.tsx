@@ -232,11 +232,14 @@ it('runs the secret check on request and lists findings by rule and position', (
       report: {
         detectorVersion: 'acorn-secrets/1',
         digest: 'd',
-        counts: { high: 1, heuristic: 0 },
+        counts: { high: 2, heuristic: 0 },
         truncated: false,
         complete: false,
         limits: ['Checks the staged tree.'],
-        findings: [{ rule: 'npm-token', confidence: 'high', location: 'a.ts', line: 3, column: 9 }],
+        findings: [
+          { rule: 'npm-token', confidence: 'high', location: 'a.ts', line: 3, column: 9 },
+          { rule: 'known-value', confidence: 'high', location: 'b.ts', line: 1, column: 1, name: 'STRIPE_KEY' },
+        ],
         unscanned: [{ location: 'big.json', reason: 'Larger than 8 MiB.' }],
       },
     }),
@@ -256,10 +259,12 @@ it('runs the secret check on request and lists findings by rule and position', (
   expect(checkSecrets).toHaveBeenCalledWith('commit')
   host.querySelector<HTMLButtonElement>('button[aria-label="Check outgoing commits"]')!.click()
   expect(checkSecrets).toHaveBeenCalledWith('push')
-  expect(host.textContent).toContain('1 likely secret')
+  expect(host.textContent).toContain('2 likely secrets')
   expect(host.textContent).toContain("Checked the next commit. Some files weren't checked.")
   expect(group('Likely secrets').textContent).toContain('a.ts:3')
   expect(group('Likely secrets').textContent).toContain('npm-token')
+  // A known value names its key, so the reader knows which one to rotate.
+  expect(group('Likely secrets').textContent).toContain('known-value · STRIPE_KEY')
   expect(group('Not checked').textContent).toContain('Larger than 8 MiB.')
   group('Likely secrets').querySelector<HTMLElement>('.ui-row')!.click()
   expect(openFinding).toHaveBeenCalledWith({
