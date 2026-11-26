@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js'
-import { TURN_TEXT_MAX_CHARS } from '@acorn/protocol/extensionBridge.ts'
+import { ATTACHMENT_MAX_BYTES, TURN_TEXT_MAX_CHARS } from '@acorn/protocol/extensionBridge.ts'
 import { Text } from '@acorn/client-core/kit/components/content'
 import { IconButton } from '@acorn/client-core/kit/components/inputs'
 import { Button, Kbd, Toolbar, ToolbarSpacer } from '@acorn/client-core/kit/components/primitives.tsx'
@@ -7,7 +7,7 @@ import { formatChord } from '@acorn/client-core/kit/lib/formatChord'
 import type { BrowserApi } from '../browser'
 import { CallFailure, isUncertain } from '../messages'
 import type { BridgeClient } from './bridgeClient'
-import { screenshotData, turnInput, type PageCapture } from '../capture'
+import { CaptureFailure, screenshotData, turnInput, withCapture, type PageCapture } from '../capture'
 import { errorGuidance } from './guidance'
 import {
   acknowledged,
@@ -24,7 +24,20 @@ export const CAPTURE_NAMES: Record<PageCapture['kind'], string> = {
   selection: 'Selected text',
   screenshot: 'Screenshot',
   context: 'Item',
+  file: 'File',
 }
+
+const attachmentOf = (capture: PageCapture) =>
+  capture.kind === 'screenshot' || capture.kind === 'file' ? capture.attachmentId : undefined
+
+// A file's bytes as base64, the form an upload crosses the bridge in.
+const base64 = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).replace(/^[^,]*,/, ''))
+    reader.onerror = () => reject(reader.error ?? new Error(`The browser couldn't read ${file.name}.`))
+    reader.readAsDataURL(file)
+  })
 
 const sameIds = (left: readonly string[] | undefined, right: readonly string[]) =>
   (left ?? []).length === right.length && right.every((id, index) => left?.[index] === id)
@@ -46,11 +59,15 @@ export function Composer(props: {
   activity?: JSX.Element
   // Hands the conversation a way to add text to this draft, for an app's Ask the agent button.
   insertRef?(insert: (text: string) => Promise<{ ok: boolean; reason?: string }>): void
+  // The picture of an attached image, read from the Node, or null.
+  preview?(attachmentId: string): Promise<string | null>
 }) {
   const target = props.target
   const [draft, setDraft] = createSignal<Draft>({ text: '' })
   const [loaded, setLoaded] = createSignal(false)
   const [sending, setSending] = createSignal(false)
+  const [attaching, setAttaching] = createSignal(false)
+  const [dropping, setDropping] = createSignal(false)
   const [note, setNote] = createSignal<string | null>(null)
   // The desktop composer's keys. The panel runs no keymap, so the field reads its own: Enter sends,
   // Shift with Enter adds a line, and Command or Control with Shift and Enter toggles the size. A key
@@ -135,8 +152,8 @@ export function Composer(props: {
     )
   }
 
-  // A capture the Node already holds is deleted there too, unless another capture in this draft is the
-  // same screenshot: the Node keeps one attachment per task and content. The Node refuses to delete an
+  // A capture the Node already holds is deleted there too, unless another capture in this draft has the
+  // same content: the Node keeps one attachment per task and content. The Node refuses to delete an
   // attachment a turn has sent, so a capture that went with an unconfirmed send stays safe.
   const remove = (removed: PageCapture) => {
     setNote(null)
@@ -144,12 +161,70 @@ export function Composer(props: {
       ...current,
       captures: (current.captures ?? []).filter((other) => other.id !== removed.id),
     }))
-    const attachmentId = removed.kind === 'screenshot' ? removed.attachmentId : undefined
-    if (attachmentId && !captures().some((other) => other.kind === 'screenshot' && other.attachmentId === attachmentId))
+    const attachmentId = attachmentOf(removed)
+    if (attachmentId && !captures().some((other) => attachmentOf(other) === attachmentId))
       void props.client
         .call({ op: 'attachment.delete', nodeId: target.nodeId, taskId: target.taskId, attachmentId })
         .catch(() => undefined)
   }
+
+  // Each file goes to the Node the moment it's added, as the desktop composer sends them, so the draft
+  // keeps only its name. The Node reads the bytes and refuses a type it doesn't take, with the reason.
+  const attach = async (files: readonly File[]) => {
+    if (!files.length || attaching()) return
+    setAttaching(true)
+    setNote(null)
+    try {
+      for (const file of files) {
+        if (file.size > ATTACHMENT_MAX_BYTES)
+          throw new CaptureFailure('limit', `${file.name} is over the 10 MB limit for one file.`)
+        const capture = (attachmentId: string, mediaType: string, byteSize: number): PageCapture => ({
+          id: crypto.randomUUID(),
+          kind: 'file',
+          url: '',
+          title: file.name || 'Pasted file',
+          capturedAt: Date.now(),
+          mediaType,
+          byteSize,
+          attachmentId,
+        })
+        // Says which limit the file would pass before sending any bytes.
+        withCapture(captures(), capture('', file.type, file.size))
+        const { attachment } = await props.client.call({
+          op: 'attachment.upload',
+          nodeId: target.nodeId,
+          taskId: target.taskId,
+          filename: (file.name || 'Pasted file').slice(-200),
+          mediaType: file.type || 'application/octet-stream',
+          data: await base64(file),
+        })
+        // The same bytes added twice come back as the same attachment, which the draft holds once.
+        await apply((current) =>
+          (current.captures ?? []).some((other) => attachmentOf(other) === attachment.id)
+            ? current
+            : {
+                ...current,
+                captures: withCapture(
+                  current.captures ?? [],
+                  capture(attachment.id, attachment.mediaType, attachment.byteSize),
+                ),
+              },
+        )
+      }
+    } catch (error) {
+      if (!mounted) return
+      setNote(
+        error instanceof CaptureFailure
+          ? error.message
+          : errorGuidance(error instanceof CallFailure ? error : new CallFailure('node_error', String(error))),
+      )
+    } finally {
+      if (mounted) setAttaching(false)
+    }
+  }
+  let picker!: HTMLInputElement
+  // Only a drag that carries files is taken; dragged text still drops into the message box.
+  const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')
 
   const retrying = () => {
     const pending = draft().pending
@@ -167,7 +242,7 @@ export function Composer(props: {
     event.preventDefault()
     const message = text().trim()
     const sent = captures()
-    if ((!message && !sent.length) || sending() || props.blocked) return
+    if ((!message && !sent.length) || sending() || attaching() || props.blocked) return
     const ids = sent.map((capture) => capture.id)
     // The same text and captures as an unconfirmed send go with that send's key, so the Node makes at
     // most one turn.
@@ -229,41 +304,72 @@ export function Composer(props: {
   }
 
   return (
-    <form class="composer" onSubmit={(event) => void send(event)}>
+    <form
+      class="composer"
+      classList={{ dropping: dropping() }}
+      onSubmit={(event) => void send(event)}
+      onDragOver={(event) => {
+        if (!carriesFiles(event)) return
+        event.preventDefault()
+        setDropping(true)
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
+      }}
+      onDrop={(event) => {
+        if (!carriesFiles(event)) return
+        event.preventDefault()
+        setDropping(false)
+        void attach([...(event.dataTransfer?.files ?? [])])
+      }}
+    >
       {props.activity}
       <Show when={captures().length}>
         {/* Each capture is a chip; opening it shows exactly what goes to the agent. */}
         <ul class="chips" aria-label="Captures">
           <For each={captures()}>
-            {(capture) => (
-              <li class="chip" data-testid="capture">
-                <details>
-                  <summary>
-                    <Show when={capture.kind === 'screenshot' && capture.dataUrl}>
-                      {(source) => <img class="thumb" src={source()} alt={`Screenshot of ${capture.title}`} />}
+            {(capture) => {
+              const [thumb, setThumb] = createSignal(capture.kind === 'screenshot' ? capture.dataUrl : null)
+              if (capture.kind === 'file' && capture.mediaType.startsWith('image/'))
+                void props.preview?.(capture.attachmentId).then(setThumb)
+              return (
+                <li class="chip" data-testid="capture">
+                  <details>
+                    <summary>
+                      <Show when={thumb()}>
+                        {(source) => (
+                          <img
+                            class="thumb"
+                            src={source()}
+                            alt={capture.kind === 'screenshot' ? `Screenshot of ${capture.title}` : capture.title}
+                          />
+                        )}
+                      </Show>
+                      <strong>
+                        {CAPTURE_NAMES[capture.kind]}
+                        {' · '}
+                        {capture.title}
+                      </strong>
+                    </summary>
+                    <Show when={capture.url}>
+                      <span class="quiet">{capture.url}</span>
                     </Show>
-                    <strong>
-                      {CAPTURE_NAMES[capture.kind]}
-                      {' · '}
-                      {capture.title}
-                    </strong>
-                  </summary>
-                  <span class="quiet">{capture.url}</span>
-                  <Show when={capture.kind === 'selection' && capture.text}>
-                    {(selected) => <blockquote>{selected()}</blockquote>}
-                  </Show>
-                  <Show when={capture.kind === 'context' && capture.content}>
-                    {(content) => <pre class="context">{content()}</pre>}
-                  </Show>
-                </details>
-                <IconButton
-                  icon="x"
-                  label={`Remove ${CAPTURE_NAMES[capture.kind]}: ${capture.title}`}
-                  disabled={sending()}
-                  onPress={() => remove(capture)}
-                />
-              </li>
-            )}
+                    <Show when={capture.kind === 'selection' && capture.text}>
+                      {(selected) => <blockquote>{selected()}</blockquote>}
+                    </Show>
+                    <Show when={capture.kind === 'context' && capture.content}>
+                      {(content) => <pre class="context">{content()}</pre>}
+                    </Show>
+                  </details>
+                  <IconButton
+                    icon="x"
+                    label={`Remove ${CAPTURE_NAMES[capture.kind]}: ${capture.title}`}
+                    disabled={sending()}
+                    onPress={() => remove(capture)}
+                  />
+                </li>
+              )
+            }}
           </For>
         </ul>
       </Show>
@@ -277,6 +383,12 @@ export function Composer(props: {
           value={text()}
           onInput={(event) => edit(event.currentTarget.value)}
           onKeyDown={keys}
+          onPaste={(event) => {
+            const files = [...(event.clipboardData?.files ?? [])]
+            if (!files.length) return
+            event.preventDefault()
+            void attach(files)
+          }}
         />
         <IconButton
           icon={expanded() ? 'minimize-2' : 'maximize-2'}
@@ -288,6 +400,25 @@ export function Composer(props: {
         />
       </div>
       <Toolbar variant="actions" size="sm">
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            const files = [...(event.currentTarget.files ?? [])]
+            event.currentTarget.value = ''
+            void attach(files)
+          }}
+        />
+        <IconButton
+          icon="paperclip"
+          label="Attach files"
+          tip="Attach files"
+          busy={attaching()}
+          disabled={attaching() || sending()}
+          onPress={() => picker.click()}
+        />
         <ToolbarSpacer />
         <Text emphasis="muted">
           <Kbd size="xs">{formatChord('shift+enter')}</Kbd> for newline
@@ -298,7 +429,7 @@ export function Composer(props: {
           tone="accent"
           size="sm"
           busy={sending()}
-          disabled={(!text().trim() && !captures().length) || props.blocked !== null}
+          disabled={(!text().trim() && !captures().length) || attaching() || props.blocked !== null}
         >
           {retrying() ? 'Retry' : 'Send'}
         </Button>

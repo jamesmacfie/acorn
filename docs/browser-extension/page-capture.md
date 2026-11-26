@@ -17,6 +17,12 @@ The composer's toolbar has three **Add to chat** icon buttons, named by these la
 | **Add page link to chat** | The tab's address and title | A `context` part labelled `Page: <title>`, holding the title and address |
 | **Add selected text to chat** | The page's selected text, with its address and title | A `context` part labelled `Selected text from <title>`, holding the address and the text |
 | **Add screenshot to chat** | A JPEG of the visible tab at quality 90, with its address and title | An `image` part naming the attachment the Node holds for it |
+| Drop, paste, or the paperclip | Only the name of the attachment the Node holds for the file | An `image` part for a picture, or an `attachment` part for any other file, as the desktop composer sends them |
+
+A file is uploaded the moment it's added, so the draft never holds its bytes. The Node reads the bytes
+and decides the type: it takes JPEG, PNG, GIF, WebP, PDF, and UTF-8 text or source files, and refuses
+anything else with a reason the composer shows. Only a drag that carries files is taken, so dragged
+text still drops into the message box.
 
 The parts are the agents plugin's own turn input ([attachments](../managed-agents/attachments.md)).
 The Node hands a `context` part to the agent inside an `<acorn-context source="browser-extension">` block, with
@@ -94,7 +100,9 @@ The sidebar checks each capture when it's taken, before anything is uploaded:
 
 - A screenshot over 5 MiB is refused. Drafts live in `storage.local`, which Chrome limits to 10 MiB
   for the whole extension, and a screenshot is stored as base64.
-- A message carries at most eight screenshots, the agents plugin's limit on attachments in one turn.
+- A message carries at most eight screenshots and files together, the agents plugin's limit on
+  attachments in one turn.
+- A file over 10 MiB is refused before it's uploaded.
 - A message carries at most eight links and selections, and their text together stays within the
   Node's 512 KiB limit on context in one turn.
 - An empty selection is refused.
@@ -128,7 +136,7 @@ without a delete.
 
 | Operation | Fields | Result |
 | --- | --- | --- |
-| `attachment.upload` | `nodeId`, `taskId`, `filename`, `mediaType` (`image/png` or `image/jpeg`), `data` (base64, at most 10 MiB decoded) | `{ nodeId, taskId, attachment }` |
+| `attachment.upload` | `nodeId`, `taskId`, `filename`, `mediaType` (any `type/subtype`; the Node checks the bytes), `data` (base64, at most 10 MiB decoded) | `{ nodeId, taskId, attachment }` |
 | `attachment.read` | `nodeId`, `taskId`, `attachmentId` | `{ nodeId, taskId, attachment, data }`, with `data` null unless it's an image of at most 10 MiB |
 | `attachment.delete` | `nodeId`, `taskId`, `attachmentId` | `{ nodeId, taskId, attachmentId, removed }`, with `removed` false for an attachment a turn sent |
 

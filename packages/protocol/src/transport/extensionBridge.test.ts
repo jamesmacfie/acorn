@@ -74,7 +74,11 @@ describe('browser bridge requests', () => {
         op: 'turn.submit',
         nodeId: 'n1',
         sessionId: 's1',
-        input: [context('https://example.test'), { type: 'image', attachmentId: 'a1', alt: 'Screenshot' }],
+        input: [
+          context('https://example.test'),
+          { type: 'image', attachmentId: 'a1', alt: 'Screenshot' },
+          { type: 'attachment', attachmentId: 'a2' },
+        ],
         key: 'k'.repeat(36),
       },
       {
@@ -86,6 +90,16 @@ describe('browser bridge requests', () => {
         filename: 'Screenshot.png',
         mediaType: 'image/png',
         data: 'iVBORw0K',
+      },
+      {
+        v: 1,
+        id: 'a',
+        op: 'attachment.upload',
+        nodeId: 'n1',
+        taskId: 't1',
+        filename: 'notes.md',
+        mediaType: 'text/markdown',
+        data: 'IyBoaQ==',
       },
       { v: 1, id: 'a', op: 'attachment.read', nodeId: 'n1', taskId: 't1', attachmentId: 'a1' },
       { v: 1, id: 'a', op: 'attachment.delete', nodeId: 'n1', taskId: 't1', attachmentId: 'a1' },
@@ -145,7 +159,7 @@ describe('browser bridge requests', () => {
         nodeId: 'n1',
         taskId: 't1',
         filename: 'page.html',
-        mediaType: 'text/html',
+        mediaType: 'text/html\r\nx-smuggled: 1',
         data: 'PGh0bWw+',
       },
       {

@@ -56,7 +56,7 @@ when one of its tasks is created, changed, or archived, its links change, or a p
 task addresses reports a change. [Agent conversations](./conversations.md) covers the agent
 operations, hints, and what the sidebar keeps in browser storage. `turn.submit`'s `input` is the
 agents plugin's turn input, limited to the parts [page capture](./page-capture.md)
-sends: at most one `text` part of 60,000 characters, eight `context` parts, and eight `image` parts. A request
+sends: at most one `text` part of 60,000 characters, eight `context` parts, and eight `image` and `attachment` parts together. A request
 that doesn't match the schema gets a `bad_request` reply when it has a usable `id`, and nothing
 otherwise. Add an operation together with the phase that first calls it.
 
