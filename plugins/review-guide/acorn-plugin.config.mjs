@@ -12,8 +12,15 @@ export default {
   permissions: {
     // A hunk's link opens the task's change request diff at its first line.
     api: ['core.changeRequests:reveal'],
-    // `head:changed` marks a guide stale. The pane reads the guide again on its own `changed`.
-    events: ['head:changed', 'plugin:review-guide:changed'],
+    // `head:changed` marks a guide stale. The pane reads the guide again on its own `changed`. A code
+    // host's `pr-synced` names the change request's new head, which can bring the diff's marks back.
+    events: [
+      'head:changed',
+      'plugin:review-guide:changed',
+      'plugin:github:pr-synced',
+      'plugin:gitlab:pr-synced',
+      'plugin:bitbucket:pr-synced',
+    ],
     // `tasks` reads the change request and the worktree, `git` diffs it, and `prefs` keeps the
     // harness the person picked. `identity` names the node's owner, whose pick the workflow step uses.
     // No network, no processes, and no secrets: the turn runs in the Agents plugin, and git runs

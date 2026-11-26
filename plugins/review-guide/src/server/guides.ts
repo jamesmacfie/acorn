@@ -340,6 +340,16 @@ export function createGuides(deps: GuideDeps) {
     if (marked.length) deps.changed(taskId)
   }
 
+  /** A code host reported `head` for a change request. A ready guide made on that commit has marks to
+   *  show again, and the diff refetches them only when the guide says it changed. */
+  async function changeRequestHeadMoved(head: string): Promise<void> {
+    const rows = await db
+      .select({ taskId: reviewGuides.taskId })
+      .from(reviewGuides)
+      .where(and(eq(reviewGuides.status, 'ready'), eq(reviewGuides.headSha, head)))
+    for (const { taskId } of rows) deps.changed(taskId)
+  }
+
   /** A restart ends every turn, so a guide still marked `generating` will never finish. */
   async function failInterrupted(): Promise<void> {
     await db
@@ -358,6 +368,7 @@ export function createGuides(deps: GuideDeps) {
     backends: listBackends,
     stop,
     markStale,
+    changeRequestHeadMoved,
     failInterrupted,
   }
 }

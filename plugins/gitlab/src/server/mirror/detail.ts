@@ -244,7 +244,7 @@ export async function refreshFiles(
       .values({ connectionId: key.connectionId, resource, revision, fetchedAt: now })
       .onConflictDoUpdate({ target: [syncState.connectionId, syncState.resource], set: { revision, fetchedAt: now } }),
   ])
-  emit('pr-synced', mergeRequestPayload(session.origin, key.path, key.iid))
+  emit('pr-synced', { ...mergeRequestPayload(session.origin, key.path, key.iid), headSha: head ?? null })
   return { ok: true }
 }
 
@@ -394,7 +394,7 @@ export async function refreshMergeRequest(
       .onConflictDoUpdate({ target: [syncState.connectionId, syncState.resource], set: { fetchedAt: now } }),
   ])
 
-  emit('pr-synced', mergeRequestPayload(session.origin, key.path, key.iid))
+  emit('pr-synced', { ...mergeRequestPayload(session.origin, key.path, key.iid), headSha })
   const before = new Map(previousJobs.map((job) => [job.jobId, job.status]))
   if (jobRows.length !== before.size || jobRows.some((job) => before.get(job.jobId) !== job.status))
     emit('checks-changed', mergeRequestPayload(session.origin, key.path, key.iid))
