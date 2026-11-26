@@ -37,7 +37,7 @@ import { activateTaskSignals, pathForTask } from '../tasks/activate'
 import { hasHostCapability } from '../../infra/node/hostCapabilities'
 import { formFactor } from '../../infra/platform'
 import { availableSources } from './railSources'
-import { parseRailVisibility, shownInRail } from './railVisibility'
+import { parseRailVisibility, setShownInRail, shownInRail } from './railVisibility'
 import { createSourceScope } from './sourceScope'
 import { setRailTaskIds, taskStatus } from '../tasks/taskStatus'
 import { markersFor } from '../../host/registries/rail/railMarkerFeed'
@@ -277,6 +277,22 @@ export default function TabRail() {
       order: 110,
       run: (target) => {
         if (target.nodeId === activeNodeId()) void copyLink(target.nodeId, { kind: 'source', sourceId: target.id })
+      },
+    },
+    {
+      // The same switch as Settings > Plugins > Rail and surfaces. Core's own sources have no owner and can't be hidden.
+      id: 'core:rail-source-hide',
+      location: 'rail.source',
+      label: 'Hide',
+      order: 120,
+      when: (target) => sourceRegistry.ownerOf(target.id) !== undefined,
+      run: (target) => {
+        const owner = sourceRegistry.ownerOf(target.id)
+        if (!owner || target.nodeId !== activeNodeId()) return
+        void setShownInRail(queryClient, owner, target.id, false, { stayOnScreen: true }).then((saved) => {
+          if (saved)
+            toast(`${target.title} is hidden from the rail. To show it again, open Settings > Plugins > Rail and surfaces.`)
+        })
       },
     },
   ])
