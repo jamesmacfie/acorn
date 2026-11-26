@@ -1,17 +1,20 @@
 import { agentTelemetry, startAgentView } from './agentTelemetry'
 import { createMemo, createEffect, onCleanup, Show } from 'solid-js'
+import { createQuery } from '@tanstack/solid-query'
 import type { Task } from '@acorn/plugin-api/client'
 import type { AgentSession, AgentSessionOrigin } from '../../contract/wire.ts'
 import type { InlineDiffOrigin } from '../../contract/inlineDiff.ts'
 import { AGENT_SESSION_POINT } from '@acorn/protocol/extensionPoints.ts'
 import { InlineAnnotationMarks } from '@acorn/plugin-api/ui/host'
 import {
+  Button,
   EmptyState,
   Fold,
   Icon,
   IconButton,
   Inline,
   Menu,
+  Only,
   paneCollapseKey,
   Row,
   RowActions,
@@ -23,6 +26,8 @@ import {
   Text,
 } from '@acorn/plugin-api/ui'
 import { managedAgentStore } from './managedStore'
+import { choiceLabel, defaultChoice } from '../../contract/newSessionChoices.ts'
+import { agentSessionDefaultsOptions } from '../settings/sessionDefaultsClient'
 import type { AgentPaneModel } from './agentPaneModel'
 import { AGENT_PANE_ID } from '../../shared/paneIdentity'
 import { sessionModelSummary } from '../../contract/sessionModel.ts'
@@ -99,6 +104,26 @@ function OrderMenu(props: { taskId: string; group: SessionGroup; label: string }
 
 /** The list column's header: how many sessions this task has. Its own region, so it stays put while
  *  the list under it scrolls (docs/panes/layout.md § Layout model). */
+/** Starts the session the detail header's New would: this project's pinned choice, else the first. */
+function NewSessionButton(props: { task: Task; model: AgentPaneModel }) {
+  const defaults = createQuery(() => agentSessionDefaultsOptions())
+  const choice = () => defaultChoice(props.model.choices(), defaults.data?.projectChoices?.[props.task.projectId])
+  return (
+    <Show when={props.task.status === 'active' && choice()}>
+      {(start) => (
+        <Button
+          variant="solid"
+          size="sm"
+          disabled={props.model.creating()}
+          onPress={() => void props.model.createSession(start())}
+        >
+          New {choiceLabel(start())} session
+        </Button>
+      )}
+    </Show>
+  )
+}
+
 export function AgentSidebarHeader(props: { task: Task; model: AgentPaneModel }) {
   const model = props.model
   return <SectionHeader count={model.taskSessions().length}>Agents</SectionHeader>
@@ -542,7 +567,17 @@ export default function AgentTaskSidebar(props: { task: Task; model: AgentPaneMo
         <Show
           when={sessionRows().length}
           fallback={
-            <EmptyState size="sm" align="start">
+            <EmptyState
+              size="sm"
+              align="start"
+              // A phone shows the list or the detail, and the detail's header holds New. With no
+              // session to pick, nothing opens the detail, so the list offers the same start.
+              action={
+                <Only formFactors={['narrow']}>
+                  <NewSessionButton task={props.task} model={model} />
+                </Only>
+              }
+            >
               No managed sessions
             </EmptyState>
           }

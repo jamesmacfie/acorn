@@ -1,4 +1,5 @@
 import { render } from 'solid-js/web'
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_KEY, AGENT_SESSION_POINT } from '@acorn/protocol/extensionPoints.ts'
 import { requestAnnotations } from '@acorn/plugin-api/ui/host'
@@ -326,5 +327,46 @@ describe('other plugins’ session marks', () => {
     expect(mark.querySelector('.ui-dot')).not.toBeNull()
     expect(mark.textContent).toBe('')
     expect(rowNamed('Plain').querySelector('.annotation-inline')).toBeNull()
+  })
+})
+
+describe('an empty list on a phone', () => {
+  afterEach(() => {
+    dispose?.()
+    dispose = undefined
+    host?.remove()
+    delete document.documentElement.dataset.formFactor
+  })
+
+  // The detail's header holds New, and a phone opens the detail only for a picked session.
+  it('offers New, which starts the default choice', () => {
+    document.documentElement.dataset.formFactor = 'narrow'
+    const choice = { provider: { id: 'claude-code', label: 'Claude Code' } }
+    const createSession = vi.fn()
+    const model = {
+      taskSessions: () => [],
+      providers: () => [],
+      sessionRoster: () => agentSessionRoster([], {}),
+      selectedSessionId: () => null,
+      sessionsLoaded: Promise.resolve([]),
+      choices: () => [choice],
+      creating: () => false,
+      createSession,
+    } as unknown as AgentPaneModel
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } })
+    host = document.createElement('div')
+    document.body.append(host)
+    dispose = render(
+      () => (
+        <QueryClientProvider client={client}>
+          <AgentTaskSidebar task={{ id: taskId, projectId: 'p1', status: 'active' } as never} model={model} />
+        </QueryClientProvider>
+      ),
+      host,
+    )
+    const button = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.startsWith('New '))
+    expect(button?.textContent).toBe('New Claude Code session')
+    button!.click()
+    expect(createSession).toHaveBeenCalledWith(choice)
   })
 })

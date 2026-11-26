@@ -15,6 +15,9 @@ differences itself, with `Only formFactors` and `formFactor()`. These parts were
   icon while there's something to stop, the usage button as a gauge and a dot per harness, **New** as
   a plus, and the session menu. The workflow, parent, background command, and custom agent chips are
   rows at the top of the session menu.
+- A task with no sessions has nothing to pick, so the phone never shows the detail and its header.
+  The empty list offers **New <agent> session** instead, which starts this project's pinned choice, or
+  the first one, as the header's **New** would.
 - Every popover, menu, and select opens as a sheet along the bottom edge
   ([overlays](../ui-design/overlays.md#dialogs)).
 - The composer starts folded: a line that names the selects' values and counts what's attached, the
