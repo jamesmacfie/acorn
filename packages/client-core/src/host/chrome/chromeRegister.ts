@@ -339,6 +339,9 @@ function registerChrome(
               regions: {
                 list: () => createComponent(ChromeSourceList, { pluginId, descriptor }),
                 detail: () => createComponent(ChromeSourceDetail, { pluginId, descriptor }),
+                // A panel region is a page of its own, so its column scrolls and pads as Home's does. A
+                // project surface it navigates to draws its own frame.
+                ...(descriptor.panels ? { scroll: true } : {}),
               },
             })),
         // A row's `task` block is the promotion capability. Registered independently of row selection, so

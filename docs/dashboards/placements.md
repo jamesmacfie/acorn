@@ -45,7 +45,8 @@ beside its list, or a `pane.aside` beside a plugin pane. Both are stored per wor
 routed workspace picks the board, as it does for Home. Regions stored before they had a workspace are
 keyed `plugin-region/<pluginId>:<id>`. The first workspace that draws one adopts it, and the next
 starts empty (`adoptUnscoped` in `persist.ts`, the rule Home's adoption uses). Adoption doesn't
-overwrite a board. The host draws the region, and the manifest only reserves it, because
+overwrite a board. A rail source's region scrolls and pads its column as Home's page does. The host draws the region, and
+the manifest only reserves it, because
 panels are host components and a frame is a separate realm. An aside shares the `extensionPoints` key
 with the cooperative kinds, but you fill it, not another plugin
 ([cooperative extension points](../plugins/cooperative-extension-points.md)).

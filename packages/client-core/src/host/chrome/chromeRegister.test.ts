@@ -276,6 +276,36 @@ describe('syncChromeContributions', () => {
     expect(sourceRegistry.get('board-quiet')?.statusAnnotations).toBeUndefined()
   })
 
+  it('scrolls and pads the detail column of a source with a panel region, as Home does', () => {
+    _seedPluginDistribution([
+      [
+        'node-a',
+        [
+          row(
+            'board',
+            {},
+            {
+              sources: [
+                {
+                  id: 'board',
+                  label: 'Board',
+                  glyph: 'kanban',
+                  order: 60,
+                  items: '/v1/p/board/rail-items',
+                  panels: { max: 4 },
+                },
+                { id: 'board-plain', label: 'Plain', glyph: 'kanban', order: 61, items: '/v1/p/board/rail-items' },
+              ],
+            },
+          ),
+        ],
+      ],
+    ])
+    syncChromeContributions()
+    expect(sourceRegistry.get('board')?.regions?.scroll).toBe(true)
+    expect(sourceRegistry.get('board-plain')?.regions?.scroll).toBeUndefined()
+  })
+
   it('offers a rail presentation for a route the plugin owns, and leaves a foreign one static', () => {
     const source = { label: 'Board', glyph: 'kanban', order: 60, items: '/v1/p/board/rail-items' }
     _seedPluginDistribution([
