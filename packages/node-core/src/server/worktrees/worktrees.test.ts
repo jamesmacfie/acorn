@@ -172,6 +172,18 @@ describe('worktree branch source (docs/workspaces-and-tasks.md)', () => {
     if (res.ok) expect(git(res.path, 'rev-parse', 'HEAD').trim()).toBe(originMainSha)
   })
 
+  // The folder is healthy, so the advice is to switch back, not to delete it.
+  it('tells a detached worktree to switch back rather than be removed', async () => {
+    const first = await ensureWorktree(root, checkout, 'acme', 'widget', 'feat/detached', null)
+    if (!first.ok) throw new Error(first.reason)
+    git(first.path, 'checkout', '-q', '--detach')
+    const res = await ensureWorktree(root, checkout, 'acme', 'widget', 'feat/detached', null)
+    expect(res).toEqual({
+      ok: false,
+      reason: `${first.path} is on a detached commit, not 'feat/detached'. Run 'git switch feat/detached' in it, then try again.`,
+    })
+  })
+
   it.each([null, pullSeven])('identifies a branch occupied by another worktree (%o)', async (changeRequest) => {
     const occupied = join(dir, 'outside worktrees\noccupied')
     git(checkout, 'worktree', 'add', '-b', 'feat/occupied', occupied)

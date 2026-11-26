@@ -23,6 +23,7 @@ import {
   deleteAside,
   ensureWorktree,
   isDeletingAside,
+  isDetachedWorktree,
   listWorktrees,
   staleWorktreeReason,
   worktreeBranch,
@@ -330,13 +331,18 @@ function assertOnBranch(path: string, branch: string): void {
 // The column is not decoration: it is the head a pull request opens from and the ACORN_BRANCH every
 // process reads, so leaving it behind makes those lie about the tree on disk.
 //
-// A directory that is no longer a live worktree, or whose HEAD is detached, still refuses. There is
-// no branch to adopt, and a null branch means something else here: run in the project root.
+// A live worktree on a detached HEAD keeps the recorded branch and keeps running. The task's own agent
+// leaves it that way when it runs `git checkout <sha>` to test older code, and refusing would lock
+// the task's chat out of the one tree that can switch it back. There is no branch to adopt, and a
+// null branch means something else here (run in the project root), so the row stays as it is.
+//
+// A directory that is no longer a live worktree still refuses.
 //
 // The directory keeps the name it was created under, since the path is persisted and only rederived
 // from the branch when there is no worktree yet.
 async function adoptBranch(db: AppDatabase, t: TaskRef, path: string, branch: string): Promise<void> {
   const on = worktreeBranch(path)
+  if (!on && isDetachedWorktree(path)) return
   if (!on) throw new BridgeError(409, 'worktree-stale', staleWorktreeReason(path, branch, on))
   if (on === branch) return
   await db.update(schema.tasks).set({ branch: on, updatedAt: Date.now() }).where(eq(schema.tasks.id, t.id))

@@ -29,7 +29,8 @@ export async function branchExists(checkout: string, branch: string): Promise<bo
 
 // The branch a linked worktree has checked out, read off disk. `<dir>/.git` is a file pointing at
 // the repo's admin dir for that worktree, whose HEAD holds the ref. `null` means the directory is
-// not a live linked worktree: pruned, moved, or on a detached HEAD.
+// not a live linked worktree (pruned or moved) or is on a detached HEAD. isDetachedWorktree tells
+// those apart.
 //
 // Read rather than shelled out to `git branch --show-current`, because resolveTaskCwd calls this on
 // every task-to-cwd resolution, once per editor file read rather than once per session.
@@ -37,21 +38,35 @@ export async function branchExists(checkout: string, branch: string): Promise<bo
 // It trusts the pointer file, so a worktree relinked to a different repo with the same owner, repo,
 // and branch still passes. Compare the admin dir against the checkout if that ever matters.
 export function worktreeBranch(dir: string): string | null {
+  const head = worktreeHead(dir)
+  return head?.startsWith('ref: refs/heads/') ? head.slice('ref: refs/heads/'.length) : null
+}
+
+// A live linked worktree on a commit rather than a branch, as `git checkout <sha>` leaves it. A pruned
+// worktree has no admin HEAD to read, so it never counts.
+export const isDetachedWorktree = (dir: string): boolean =>
+  /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(worktreeHead(dir) ?? '')
+
+function worktreeHead(dir: string): string | null {
   try {
     const pointer = readFileSync(join(dir, '.git'), 'utf8').trim()
     if (!pointer.startsWith('gitdir:')) return null
     const admin = resolve(dir, pointer.slice('gitdir:'.length).trim())
-    const head = readFileSync(join(admin, 'HEAD'), 'utf8').trim()
-    return head.startsWith('ref: refs/heads/') ? head.slice('ref: refs/heads/'.length) : null
+    return readFileSync(join(admin, 'HEAD'), 'utf8').trim()
   } catch {
     return null
   }
 }
 
 // Why a worktree directory cannot go to the task that owns it. Shared with the reuse check below and
-// the persisted-path shortcut in taskWorktree.ts, so both callers give the same reason.
+// the persisted-path shortcut in taskWorktree.ts, so both callers give the same reason. A detached
+// worktree is healthy and one `git switch` from usable, so it doesn't get the advice to delete it.
 export const staleWorktreeReason = (path: string, branch: string, on: string | null): string =>
-  `${path} is ${on ? `checked out on '${on}', not '${branch}'` : `no longer a live git worktree for '${branch}'`}. Remove the directory and reopen the task.`
+  on
+    ? `${path} is checked out on '${on}', not '${branch}'. Remove the directory and reopen the task.`
+    : isDetachedWorktree(path)
+      ? `${path} is on a detached commit, not '${branch}'. Run 'git switch ${branch}' in it, then try again.`
+      : `${path} is no longer a live git worktree for '${branch}'. Remove the directory and reopen the task.`
 
 // `created` tells a fresh `git worktree add` from reuse of an existing directory. Only the fresh
 // path runs setup (docs/workspaces-and-tasks/worktrees.md § Worktrees and setup).

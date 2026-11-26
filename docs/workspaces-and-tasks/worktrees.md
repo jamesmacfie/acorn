@@ -58,9 +58,14 @@ out another branch in that worktree, the Node updates `tasks.branch` to match. W
 second pull request switches branch inside the one worktree. The directory keeps its first name,
 because the stored path is derived again only when the task has no worktree.
 
+A worktree the task owns that sits on a detached HEAD keeps running, and `tasks.branch` stays as it
+was. An agent leaves it that way when it runs `git checkout <sha>` to test older code, and its chat
+has to stay open to switch back.
+
 The Node refuses a directory with no branch to adopt with a `worktree-stale` 409. That covers a
-worktree that was pruned or moved, one on a detached HEAD, and one that holds another branch while
-the task doesn't own it yet. It refuses a worktree it can't create with `worktree-unavailable`. It
+worktree that was pruned or moved, and one on a detached HEAD or another branch while the task
+doesn't own it yet. For a detached worktree the message says to run `git switch`, since the folder
+itself is fine. It refuses a worktree it can't create with `worktree-unavailable`. It
 doesn't fall back to the main checkout, because the fallback would hand the agent another branch's
 files.
 
