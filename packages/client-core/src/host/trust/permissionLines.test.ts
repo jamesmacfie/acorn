@@ -655,7 +655,7 @@ describe('inputPermissionLines', () => {
   it('words a read from the input source and its provider, and keys it by source and optional flag', () => {
     const [required] = inputPermissionLines([pulls])
     expect(required).toMatchObject({
-      key: 'input:board:pulls:github:pull-requests:false',
+      key: 'input:github:pull-requests:false',
       text: 'Read pull requests from GitHub',
       detail: "With the GitHub account you choose for each panel. It can only read, so it can't change anything.",
     })
@@ -666,6 +666,25 @@ describe('inputPermissionLines', () => {
     })
     // Making an input optional or required changes the key, so the update prompt asks again.
     expect(optional!.key).not.toBe(required!.key)
+  })
+
+  it('shows each source once, however many derived sources read it, and required if any requires it', () => {
+    const turns = {
+      sourceId: 'task-spend',
+      name: 'turns',
+      source: 'agents:turns',
+      optional: false,
+      plural: 'Agent turns',
+    }
+    const lines = inputPermissionLines([
+      turns,
+      { ...turns, sourceId: 'turn-spend' },
+      { ...turns, sourceId: 'breakdown' },
+      { ...turns, sourceId: 'breakdown', name: 'lines', source: 'agents:cost-lines', plural: 'Cost lines' },
+      { ...pulls, sourceId: 'extra', optional: true },
+      { ...pulls, sourceId: 'other' },
+    ])
+    expect(texts(lines)).toEqual(['Read agent turns', 'Read cost lines', 'Read pull requests from GitHub'])
   })
 
   it('falls back to the source id for a source no running plugin registers, and drops "from" for one with no account', () => {

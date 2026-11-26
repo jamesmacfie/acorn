@@ -535,12 +535,19 @@ export const navigationDestinationPermissionLines = (
 // the optional flag, because a grant covers exactly that pair and changing either asks again.
 export const inputPermissionLines = (
   inputs: readonly Pick<PluginInputLine, 'sourceId' | 'name' | 'source' | 'optional' | 'plural' | 'provider'>[],
-): PermissionLine[] =>
-  inputs.map((input) => {
+): PermissionLine[] => {
+  // One line per source read, however many derived sources read it: the data is the same. Required if
+  // any of them requires it. The grant still covers each input, from the row rather than from these.
+  const bySource = new Map<string, (typeof inputs)[number]>()
+  for (const input of inputs) {
+    const seen = bySource.get(input.source)
+    if (!seen || (seen.optional && !input.optional)) bySource.set(input.source, input)
+  }
+  return [...bySource.values()].map((input) => {
     const what = input.plural?.toLowerCase() ?? input.source
     const from = input.provider ? ` from ${input.provider}` : ''
     return {
-      key: `input:${input.sourceId}:${input.name}:${input.source}:${input.optional}`,
+      key: `input:${input.source}:${input.optional}`,
       text: input.optional ? `Read ${what}${from}, if you choose an account` : `Read ${what}${from}`,
       detail: input.optional
         ? 'Optional. Panels work without it.'
@@ -551,6 +558,7 @@ export const inputPermissionLines = (
       high: false,
     }
   })
+}
 
 // `Declared`, beside the custom agents: the host delivers them, but the words are the plugin's own, and an
 // agent follows them when a task matches. One line naming every skill, keyed by each folder's digest, so
