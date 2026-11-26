@@ -278,6 +278,19 @@ describe('a handoff in the sidebar', () => {
     expect(pendingItem(root)).toBeNull()
   })
 
+  it('creates the task without its setup script when the person asks', async () => {
+    const { fake, root, state } = mount()
+    await settle(20)
+    await clickSiteButton(fake)
+    const box = [...root.querySelectorAll<HTMLLabelElement>('label')].find((label) =>
+      label.textContent?.includes('Skip setup script'),
+    )!
+    box.click()
+    button(root, 'Create task')!.click()
+    await settle(40)
+    expect(state.requests.find((request) => request.op === 'handoff.create')).toMatchObject({ skipSetup: true })
+  })
+
   it('creates the task and opens Agents with the item, which goes with the first message', async () => {
     const { fake, root, state } = mount()
     await settle(20)
@@ -295,6 +308,7 @@ describe('a handoff in the sidebar', () => {
       projectId: 'p2',
       url: PAGE,
     })
+    expect(state.requests.find((request) => request.op === 'handoff.create')).not.toHaveProperty('skipSetup')
     expect(shownTask(root)).toBe('Fix the flaky test')
     expect(shownTab(root)).toBe('Agents')
     expect(pendingItem(root)).toBe('Item · Fix the flaky testGoes with your first message.')

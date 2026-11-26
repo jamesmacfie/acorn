@@ -3,7 +3,7 @@ import type { DataValue } from '@acorn/protocol/dataValues.ts'
 import type { BridgeHandoffItem, BridgeWorkflow } from '@acorn/protocol/extensionBridge.ts'
 import Icon from '@acorn/client-core/kit/components/content/Icon.tsx'
 import Picker from '@acorn/client-core/kit/components/inputs/Picker.tsx'
-import { Button, Card, Field } from '@acorn/client-core/kit/components/primitives.tsx'
+import { Button, Card, Checkbox, Field } from '@acorn/client-core/kit/components/primitives.tsx'
 import { brandMarkRegistry } from '@acorn/client-core/kit/tokens'
 import {
   collectItemWorkflowInputs,
@@ -78,6 +78,7 @@ export function Handoff(props: {
   const [chosen, setChosen] = createSignal(0)
   const [projectId, setProjectId] = createSignal('')
   const [creating, setCreating] = createSignal(false)
+  const [skipSetup, setSkipSetup] = createSignal(false)
   // Each project's runnable workflows, as last read, the one chosen, if any, and what the person typed.
   const [workflows, setWorkflows] = createSignal<Record<string, BridgeWorkflow[]>>({})
   const [workflowId, setWorkflowId] = createSignal('')
@@ -87,7 +88,8 @@ export function Handoff(props: {
   let wantsWorkflow = props.handoff.start === 'workflow'
   // A create keeps its key, so a retry, after an unconfirmed create or a failed start, can't make a
   // second task. The starter keeps its own for the same task, workflow, and values.
-  let lastCreate: { key: string; identifier: string; connectionId: string; projectId: string } | null = null
+  let lastCreate: { key: string; identifier: string; connectionId: string; projectId: string; skipSetup: boolean } | null =
+    null
   const startRun = workflowStarter(props.client, props.nodeId, setProblem)
 
   const target = () => ({
@@ -150,9 +152,18 @@ export function Handoff(props: {
     const same =
       lastCreate?.identifier === current.identifier &&
       lastCreate.connectionId === current.connection.id &&
-      lastCreate.projectId === forProject
+      lastCreate.projectId === forProject &&
+      lastCreate.skipSetup === skipSetup()
+    // The Node refuses a reused key with a different body, so a changed choice takes a fresh key. The
+    // bridge still answers with a task the old key made, so no second task appears.
     const key = same ? lastCreate!.key : crypto.randomUUID()
-    lastCreate = { key, identifier: current.identifier, connectionId: current.connection.id, projectId: forProject }
+    lastCreate = {
+      key,
+      identifier: current.identifier,
+      connectionId: current.connection.id,
+      projectId: forProject,
+      skipSetup: skipSetup(),
+    }
     try {
       const { task } = await props.client.call({
         op: 'handoff.create',
@@ -161,6 +172,7 @@ export function Handoff(props: {
         identifier: current.identifier,
         connectionId: current.connection.id,
         projectId: forProject,
+        ...(skipSetup() && { skipSetup: true }),
         key,
       })
       return task
@@ -316,6 +328,13 @@ export function Handoff(props: {
                           />
                         </Field>
                       </Show>
+                      <Checkbox
+                        size="sm"
+                        label="Skip setup script"
+                        checked={skipSetup()}
+                        disabled={creating()}
+                        onChange={setSkipSetup}
+                      />
                       <Show
                         when={workflow()}
                         fallback={

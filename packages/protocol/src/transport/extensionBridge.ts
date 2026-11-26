@@ -316,6 +316,7 @@ export const bridgeRequestSchema = z.discriminatedUnion('op', [
     identifier: z.string().min(1).max(300),
     connectionId: rowId,
     projectId: rowId,
+    skipSetup: z.boolean().optional(),
     key: operationKey,
   }),
   // Project site associations (docs/browser-extension/project-sites.md). The list is read whole, so the
