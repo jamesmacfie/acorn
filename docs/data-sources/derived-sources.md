@@ -52,8 +52,8 @@ The Node checks the bindings before it calls the plugin:
   inputs accepts no bindings.
 - Each binding gets the checks a direct call to its input would get: the connection belongs to the
   person, matches the input's provider, and isn't disabled or `needs-auth`.
-- A missing binding for a required input, or a provider input bound without an account, fails
-  `query`, `options`, `details`, and `actions` with `input-required`. `describe` needs no bindings.
+- A required input with no binding, or no account on a provider input, fails reads but `describe`
+  with `input-required`. One whose source takes no account is bound first (`authorizeSourceInputs`).
 - An input whose source isn't installed or whose account check fails gets `input-unavailable`.
 
 Both input codes carry the input's name. The `/v1/core/data-sources` routes return it in the error

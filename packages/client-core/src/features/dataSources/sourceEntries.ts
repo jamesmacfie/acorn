@@ -77,7 +77,8 @@ export function defaultInputBindings(
   )
 }
 
-/** The required inputs a scope hasn't bound to an account yet, by name. */
+/** The required inputs a scope hasn't bound to an account yet, by name. An input whose source takes no
+ *  account needs no binding: the Node binds it as `defaultInputBindings` would (`authorizeSourceInputs`). */
 export const unboundInputs = (
   source: CatalogSource | undefined,
   scope: DataSourceScope | undefined,
@@ -85,8 +86,10 @@ export const unboundInputs = (
 ): string[] =>
   Object.entries(source?.inputs ?? {})
     .filter(([name, input]) => {
+      if (input.optional) return false
+      const target = inputSourceOf(input, sources)
       const binding = scope?.inputs?.[name]
-      return !input.optional && (!binding || (!!inputSourceOf(input, sources)?.providerId && !binding.connectionId))
+      return binding ? !!target?.providerId && !binding.connectionId : !target || !!target.providerId
     })
     .map(([name]) => name)
 

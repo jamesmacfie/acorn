@@ -79,7 +79,11 @@ function inputSource(input: DataSourceInput): RegisteredDataSource | undefined {
 }
 
 /** Check a query's input bindings as a direct call to each input would be checked. `describe` needs
- *  no bindings, because the launcher lists a source before anyone picks accounts. */
+ *  no bindings, because the launcher lists a source before anyone picks accounts.
+ *
+ *  An unbound input whose source takes no account has one possible binding, so it is filled in, into
+ *  `scope` itself, which is the request's own parsed scope: describing and reading the source then see
+ *  it, and a plan saved without it reads like one saved with it. */
 export async function authorizeSourceInputs(
   env: Env,
   invocation: DataSourceInvocation,
@@ -93,7 +97,9 @@ export async function authorizeSourceInputs(
       throw new DataSourceError('invalid-request', { input: name, reason: 'Not a declared input' })
   }
   for (const [name, input] of Object.entries(declared)) {
-    const binding = scope.inputs?.[name]
+    let binding = scope.inputs?.[name]
+    if (!binding && inputSource(input) && !inputSource(input)!.providerId)
+      binding = (scope.inputs ??= {})[name] = { parameters: {} }
     if (!binding) {
       if (!input.optional && operation !== 'describe') throw new DataSourceError('input-required', { input: name })
       continue

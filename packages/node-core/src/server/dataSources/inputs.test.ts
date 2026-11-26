@@ -22,6 +22,7 @@ import { pluginListStore } from '../plugins/disabled'
 import { DEVELOPMENT_FILE } from '../plugins/developmentState'
 import { invokeDataSource } from './runtime'
 import { runDashboard } from '../dashboards/run'
+import { dashboardContentProblems } from '../dashboards/publication'
 import type { PanelPlan } from '@acorn/protocol/dashboards.ts'
 
 // A derived source end to end: an upstream provider source, a derived source that reads it through
@@ -242,6 +243,69 @@ const describeSource = (pluginId: string, scope: DataSourceScope) => ({
   operation: 'describe' as const,
   source: { pluginId, sourceId: 'derived' },
   scope,
+})
+
+it('binds an input to a source that takes no account, for a plan saved with no binding', async () => {
+  const records = { records: { source: 'chain-test:local', label: 'Local' } }
+  const { env } = await world({
+    chainSources: [
+      {
+        sourceId: 'local',
+        name: 'Local',
+        singular: 'Row',
+        plural: 'Rows',
+        identityScope: 'ID',
+        handler: '/v1/p/chain-test/local',
+      },
+      { ...derivedSource('chain-test', records), sourceId: 'local-derived', handler: '/v1/p/chain-test/local-derived' },
+    ],
+    chain: async (request, context) => {
+      const input = dataSourceRequestSchema.parse(await request.json())
+      if (input.operation === 'describe') return Response.json(description('own-1'))
+      if (new URL(request.url).pathname.endsWith('/local')) return page([{ recordId: '1', data: { id: '1' } }], 'own-1')
+      const upstream = await context.inputs!.records!.query()
+      return page(
+        upstream.records.map((record) => ({ recordId: record.ref.recordId, data: record.data })),
+        'own-1',
+      )
+    },
+  })
+  // No `scope.inputs`, as a panel placed before its binding existed has.
+  const page1 = await invokeDataSource(env, query('chain-test', { parameters: {} }, 'local-derived'), invocation())
+  expect(page1.records.map((record) => record.ref.recordId)).toEqual(['1'])
+  // The check Ask AI runs on each candidate panel, which a plan saved with no binding used to fail
+  // every time, so the model spent its attempts on a problem it couldn't fix.
+  const plan: PanelPlan = {
+    version: 2,
+    title: 'Spend',
+    time: { zone: 'UTC', mode: 'fixed', weekStart: 'monday' },
+    sources: [
+      {
+        id: 'rows',
+        label: 'Spend',
+        role: 'primary',
+        reference: {
+          kind: 'inline',
+          bindings: {},
+          content: {
+            name: 'Spend',
+            parameters: { type: 'object', properties: {}, additionalProperties: false },
+            sourceParameters: {},
+            query: {
+              source: { pluginId: 'chain-test', sourceId: 'local-derived' },
+              scope: { workspaceId: 'w', parameters: {} },
+              sort: [],
+            },
+          },
+        },
+      },
+    ],
+    columns: [{ id: 'id', label: 'ID', type: 'text', bind: { rows: { field: '/id' } } }],
+    stages: [],
+    view: { kind: 'table' },
+  }
+  const problems = await dashboardContentProblems(env, { workspaceId: 'w' }, plan, invocation())
+  expect(JSON.stringify(problems)).not.toContain('input-required')
 })
 
 it('checks each binding as a direct call would, and describes without any', async () => {
