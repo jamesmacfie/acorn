@@ -10,7 +10,7 @@ sources:
   - packages/client-core/src/features/workspaces/ProjectTable.tsx
   - packages/client-core/src/features/workspaces/WorkspaceIconEditor.tsx
   - packages/client-core/src/features/settings/ProjectConfigTabs.tsx
-checked: 'a95744e3c'
+checked: '16e0211b0'
 ---
 
 This page covers adding projects, choosing between grouped workspaces and separate projects, hiding
@@ -121,7 +121,7 @@ project from an absolute path you type.
 
 - Grouping projects into workspaces can't be undone.
 - The folder picker works only for the Node on this computer. For a Node on another machine, type an
-  absolute path on that machine.
+  absolute path on that machine. A leading `~` means that machine's home folder.
 - Deleting a project deletes its tasks, and they can't be restored. With projects separate, it also
   makes that project's notes, dashboards, and saved queries unreachable.
 - The Default workspace can't be renamed or deleted, because a deleted workspace's projects move there.

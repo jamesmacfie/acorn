@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, rename, rm, rmdir, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
+import { expandHome } from './homePath'
 import {
   CLONE_PROTOCOLS,
   CLONE_RUN_WAIT_MS,
@@ -99,6 +100,7 @@ export async function startCloneRun(
   input: ProjectCloneInput,
   context: CloneContext,
 ): Promise<{ ok: true; cloneId: string } | { ok: false; error: string }> {
+  input = { ...input, parentDir: expandHome(input.parentDir) }
   const url = checkCloneUrl(input.url, context.protocols)
   if ('error' in url) return { ok: false, error: url.error }
   const name = input.name?.trim() || url.folder

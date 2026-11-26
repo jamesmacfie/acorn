@@ -1,4 +1,3 @@
-import { isAbsolute } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -87,7 +86,6 @@ export const githubImport = (db: PluginDatabase, core: ImportCore) =>
           continue
         }
 
-        if (!isAbsolute(item.path)) throw new Error('Checkout path must be absolute.')
         const projectId = fillProjectId ?? (await core.projects.create({ name: repo.name, path: item.path })).id
         const stamped = await core.projects.update(projectId, { path: item.path, githubRepoId: repo.id })
         if (!stamped) throw new Error(MISSING_PROJECT)
