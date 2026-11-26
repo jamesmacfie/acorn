@@ -189,6 +189,42 @@ it('keeps a replacement request busy when a cancelled request settles later', as
   expect(host.textContent).toContain('Authoritative reply')
 })
 
+it('says why a turn failed, and stops saying it is checking sources', async () => {
+  let fail: (reason: Error) => void = () => {}
+  writes.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)))
+  host = document.createElement('div')
+  document.body.append(host)
+  dispose = render(
+    () => (
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthoringConversation
+          endpoint="/workflow/turn"
+          target="workflow"
+          targetId="failing"
+          scope={{ workspaceId: 'w', projectId: 'p' }}
+          baseRevision={1}
+          base={{}}
+          label="Draft"
+          onApply={() => undefined}
+        />
+      </QueryClientProvider>
+    ),
+    host,
+  )
+  await settle()
+  const field = host.querySelector('textarea')!
+  field.value = 'Spend by day this month, by project'
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+  ;[...host.querySelectorAll('button')].find((button) => button.textContent === 'Send')!.click()
+  await settle()
+  expect(host.textContent).toContain('Checking available sources')
+  fail(new Error('The Node did not answer in time.'))
+  await settle()
+  expect(host.textContent).toContain('The Node did not answer in time.')
+  expect(host.textContent).not.toContain('Checking available sources')
+})
+
 const turnContext = [
   {
     role: 'user',

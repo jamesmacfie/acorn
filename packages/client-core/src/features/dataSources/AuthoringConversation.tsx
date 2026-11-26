@@ -290,8 +290,11 @@ export default function AuthoringConversation(props: AuthoringConversationProps)
               : result.reason,
       )
     } catch (failure) {
-      if (!request.signal.aborted && controller === request)
+      if (!request.signal.aborted && controller === request) {
+        // The status still says what the turn was doing, which reads as still running beside the error.
+        setStatus('')
         setError(failure instanceof Error ? failure.message : 'AI authoring failed.')
+      }
     } finally {
       if (controller === request) {
         setBusy(false)
