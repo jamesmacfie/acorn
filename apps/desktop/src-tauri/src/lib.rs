@@ -550,6 +550,9 @@ fn open_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         // the shell mounts and the platform string the seam reads synchronously is already there. A
         // `<script>` tag in the HTML could only approximate both.
         .initialization_script(bridge_script(app))
+        // Tauri's own drop handler claims every file drop, so the page's `drop` event never fires and
+        // the composer can't attach what was dragged onto it. Nothing here listens for Tauri's events.
+        .disable_drag_drop_handler()
         // The bridge hands external links to open_external_url before WebKit's navigation guard.
         // Any request left over must not create a second privileged app window.
         .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
