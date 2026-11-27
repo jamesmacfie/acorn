@@ -57,7 +57,7 @@ import {
   reconcileEditorDisk,
   type FileDecision,
 } from './editorDocumentLifecycle'
-import { editorRootKey, EDITOR_ROOT_STALE_MS, type EditorApi } from './editorClient'
+import { editorRootKey, editorRootOptions, type EditorApi } from './editorClient'
 import {
   type EditorMode,
   readEditorIndentation,
@@ -1497,13 +1497,7 @@ export function createEditorController(input: EditorControllerInput) {
       // cache: "no checkout yet" is the one thing that changes, so it is always awaited.
       const cached = queryClient.getQueryData<string | null>(editorRootKey(taskId))
       if (cached) setRoot(cached)
-      const r = await queryClient
-        .fetchQuery({
-          queryKey: editorRootKey(taskId),
-          queryFn: () => api.root(taskId),
-          staleTime: EDITOR_ROOT_STALE_MS,
-        })
-        .catch(() => null)
+      const r = await queryClient.fetchQuery(editorRootOptions(api, taskId)).catch(() => null)
       if (disposed) return
       setRoot(r) // renders the rectangle synchronously when truthy, and `mountEditor` builds the view
       // Usable now unless a text document is still on its way, which `show()` reports instead

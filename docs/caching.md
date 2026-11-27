@@ -122,6 +122,11 @@ query that reads something no frame announces sets `refetchOnWindowFocus` itself
 out of view reads only while `pane.shown()` is true, so its queries aren't active
 ([pane models](./panes/models.md)).
 
+An unread entry keeps its last `queryFn` for the day `gcTime` allows, and a `queryFn` written inside
+a component keeps that component's whole view alive with it. Build the options of a query keyed per
+session, task, file, or pull request in a module-level factory that takes plain values, like the
+`xxxOptions` factories in `packages/client-core/src/infra/queries.ts`. A fixed key can stay inline.
+
 A failed read retries once by default (`clientFor` in `packages/client-core/src/infra/node/fleet.ts`).
 It doesn't retry a timeout, which already waited out the broker's deadline, a 4xx answer, or a read
 refused because the Node is offline. A query can set its own `retry`.

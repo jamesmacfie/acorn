@@ -98,3 +98,12 @@ export function dashboardClient(nodeId: string, scope: DashboardScope) {
     delete: (id: string, expectedRevision: number) => request<{ ok: true }>('delete', { id, expectedRevision }),
   }
 }
+
+/** One dashboard's published revision. Built here rather than in a component, so the cached entry
+ *  doesn't keep the panel or studio that last read it alive (docs/caching.md § Renderer query cache). */
+export const dashboardRevisionOptions = (nodeId: string, workspaceId: string, dashboardId: string | undefined) => ({
+  queryKey: ['dashboard-revision', nodeId, workspaceId, dashboardId],
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    dashboardClient(nodeId, { workspaceId }).published(dashboardId!, undefined, signal),
+  staleTime: 30_000,
+})

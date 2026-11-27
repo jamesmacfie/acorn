@@ -57,6 +57,46 @@ import InputAccountField from './InputAccountField'
 import { describeSourceFailure, failureFromError } from '../dashboards/sourceErrors'
 import { createWorkspaceWords, type WorkspaceWords } from '../workspaces/words'
 
+// The query options below are built from plain values, outside the editor: the cached entry keeps its
+// last `queryFn` for a day, and a closure made in the editor would keep the editor alive with it, one
+// per saved query or source opened (docs/caching.md § Renderer query cache).
+const savedQueryConsumersOptions = (nodeId: string, scope: QueryScope, queryId: string | undefined) => ({
+  queryKey: [...queriesKey(nodeId, scope), queryId ?? null, 'consumers'],
+  queryFn: () => queriesClient(nodeId, scope).consumers(queryId!),
+  enabled: !!queryId,
+})
+
+const workspaceItemsOptions = (
+  nodeId: string,
+  scope: QueryScope,
+  current: QueryContent | undefined,
+  pointer: string | undefined,
+) => ({
+  queryKey: [
+    ...queriesKey(nodeId, scope),
+    'workspace-items',
+    current ? sourceKey(current.query.source) : null,
+    current?.query.scope.connectionId ?? null,
+    pointer ?? null,
+  ],
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<string[]> => {
+    const linked: QueryContent = {
+      ...current!,
+      sourceParameters: {
+        ...current!.sourceParameters,
+        [pointer!.slice(1)]: { address: { from: 'context', name: 'workspaceLinks' } },
+      },
+    }
+    const resolved = await queriesClient(nodeId, scope).resolve(
+      { kind: 'inline', content: linked, bindings: {} },
+      {},
+      signal,
+    )
+    const value = readDataPointer(resolved.query.scope.parameters, pointer!)
+    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+  },
+})
+
 const plainContent = (content: QueryContent): QueryContent =>
   queryContentSchema.parse(JSON.parse(JSON.stringify(content)))
 type InputBinding = NonNullable<DataSourceScope['inputs']>[string]
@@ -548,11 +588,7 @@ export default function SourceQueryEditor(props: {
     const value = props.value
     return value?.kind === 'saved' ? library.data?.find((query) => query.id === value.queryId) : undefined
   }
-  const consumers = createQuery(() => ({
-    queryKey: [...queriesKey(nodeId(), scope()), selectedSaved()?.id ?? null, 'consumers'],
-    queryFn: () => queriesClient(nodeId(), scope()).consumers(selectedSaved()!.id),
-    enabled: !!selectedSaved(),
-  }))
+  const consumers = createQuery(() => savedQueryConsumersOptions(nodeId(), scope(), selectedSaved()?.id))
   // TanStack's Solid adapter exposes cached objects through a reactive store. Keep that bookkeeping
   // outside the protocol boundary: strict typed-data encoding intentionally rejects symbol properties.
   const content = () => {
@@ -793,31 +829,8 @@ export default function SourceQueryEditor(props: {
   const workspaceItems = createQuery(() => {
     const field = reachField()
     const current = content()
-    const connectionId = current?.query.scope.connectionId
     return {
-      queryKey: [
-        ...queriesKey(nodeId(), scope()),
-        'workspace-items',
-        current ? sourceKey(current.query.source) : null,
-        connectionId ?? null,
-        field?.pointer ?? null,
-      ],
-      queryFn: async ({ signal }: { signal: AbortSignal }): Promise<string[]> => {
-        const linked: QueryContent = {
-          ...current!,
-          sourceParameters: {
-            ...current!.sourceParameters,
-            [field!.pointer.slice(1)]: { address: { from: 'context', name: 'workspaceLinks' } },
-          },
-        }
-        const resolved = await queriesClient(nodeId(), scope()).resolve(
-          { kind: 'inline', content: linked, bindings: {} },
-          {},
-          signal,
-        )
-        const value = readDataPointer(resolved.query.scope.parameters, field!.pointer)
-        return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
-      },
+      ...workspaceItemsOptions(nodeId(), scope(), current, field?.pointer),
       enabled: listsWorkspaceItems(),
     }
   })

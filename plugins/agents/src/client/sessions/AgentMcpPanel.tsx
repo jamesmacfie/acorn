@@ -17,16 +17,21 @@ const STATUS_TONE: Record<string, 'ok' | 'warn' | 'danger' | 'neutral'> = {
 }
 const STATUS_LABEL: Record<string, string> = { needs_auth: 'needs sign-in', unknown: 'not reported' }
 
+const sessionMcpKey = (sessionId: string) => ['agents', 'session-mcp', sessionId] as const
+// Outside the component, so a cached session's entry doesn't keep this panel alive
+// (docs/caching.md § Renderer query cache).
+const sessionMcpOptions = (sessionId: string) => ({
+  queryKey: sessionMcpKey(sessionId),
+  queryFn: () => managedAgentApi.mcp(sessionId),
+  refetchInterval: POLL_MS,
+})
+
 // What `/mcp` opens (docs/mcp.md § Your own servers): this session's switches over the servers in
 // Settings → MCP servers, and whatever the harness itself reports.
 export default function AgentMcpPanel(props: { sessionId: string; onClose: () => void }) {
   const queryClient = useQueryClient()
-  const queryKey = () => ['agents', 'session-mcp', props.sessionId] as const
-  const mcp = createQuery(() => ({
-    queryKey: queryKey(),
-    queryFn: () => managedAgentApi.mcp(props.sessionId),
-    refetchInterval: POLL_MS,
-  }))
+  const queryKey = () => sessionMcpKey(props.sessionId)
+  const mcp = createQuery(() => sessionMcpOptions(props.sessionId))
   // The switches are a draft until Apply, because every apply restarts the agent once.
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set())
   const [applying, setApplying] = createSignal(false)
