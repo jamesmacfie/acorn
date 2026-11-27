@@ -193,6 +193,49 @@ describe('the generic ACP driver describes a harness before it starts one', () =
     }
   })
 
+  // Claude Code resumes on its default model and effort, so a session the user had moved to another
+  // model quietly ran its later turns on the default, with no line in the chat saying so.
+  it.each([
+    { earlier: 'fable', model: 'fable', warnings: 0 },
+    { earlier: 'retired-model', model: 'opus', warnings: 1 },
+  ])('puts the session back on its earlier $earlier model after a resume', async ({ earlier, model, warnings }) => {
+    const events: AgentNormalizedEvent[] = []
+    const handle = await new AcpDriver({
+      id: 'stub',
+      profileId: 'stub',
+      label: 'Stub',
+      spawn: {
+        entry: () => fileURLToPath(new URL('./__fixtures__/resumableAcpAgent.mjs', import.meta.url)),
+      },
+    }).start({
+      session: {
+        ...sessionWithRef('d2c6edee-10be-460b-a636-083f68dcde6f'),
+        config: { configOptions: [{ id: 'model', currentValue: earlier }] },
+      },
+      cwd: process.cwd(),
+      env: {},
+      mcpServers: [],
+      noProviderExecutionHistory: false,
+      onEvent: (event) => {
+        if (event.type !== 'generated_artifact' && event.type !== 'steer_taken' && event.type !== 'provider_activity')
+          events.push(event.type === 'permission_request' || event.type === 'input_request' ? event.request : event)
+      },
+      onClosed: () => {},
+    })
+
+    try {
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: 'session_metadata',
+          configOptions: [expect.objectContaining({ id: 'model', currentValue: model })],
+        }),
+      )
+      expect(events.filter((event) => event.type === 'diagnostic' && event.level === 'warning')).toHaveLength(warnings)
+    } finally {
+      await handle.stop()
+    }
+  })
+
   // Warned only when a turn has run. Before one, Claude Code has stored nothing, so a restart (an MCP
   // change in the session panel, say) lands here with nothing to lose.
   it.each([

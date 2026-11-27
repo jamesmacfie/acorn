@@ -2,7 +2,22 @@
 // and no `loadSession`, the way DeepSeek's ACP server does, and refuses one reserved id with the
 // invalid-params code so the same fixture covers both halves of the reconnect. Run by the driver's
 // `entry` spawn form, which starts it with the test runner's own node binary.
+//
+// Like Claude Code, it comes back from a resume on its default model, whatever the session ran before.
 const UNRESUMABLE = 'unresumable-session-id'
+let model = 'opus'
+const configOptions = () => [
+  {
+    id: 'model',
+    name: 'Model',
+    type: 'select',
+    currentValue: model,
+    options: [
+      { value: 'opus', name: 'Opus' },
+      { value: 'fable', name: 'Fable' },
+    ],
+  },
+]
 
 function reply(message) {
   switch (message.method) {
@@ -11,7 +26,10 @@ function reply(message) {
     case 'session/resume':
       return message.params.sessionId === UNRESUMABLE
         ? { error: { code: -32602, message: `Session is not resumable: ${message.params.sessionId}` } }
-        : { result: { configOptions: [] } }
+        : { result: { configOptions: configOptions() } }
+    case 'session/set_config_option':
+      model = message.params.value
+      return { result: { configOptions: configOptions() } }
     case 'session/new':
       return { result: { sessionId: 'fresh-session-id' } }
     default:

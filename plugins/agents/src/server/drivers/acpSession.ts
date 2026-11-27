@@ -470,6 +470,45 @@ export async function startAcpSession(
         .join('\n\n') || null
     : null
   let instructionsOwed = false
+  const restoreChoices = async (offered: readonly SessionConfigOption[]): Promise<readonly SessionConfigOption[]> => {
+    const earlier = options.session.config.configOptions
+    if (!Array.isArray(earlier) || !providerSessionRef || !agent.setSessionConfigOption) return offered
+    let current = offered
+    const lost: string[] = []
+    for (const { id } of offered) {
+      const wanted = (earlier as Array<{ id?: unknown; currentValue?: unknown }>).find(
+        (item) => item.id === id,
+      )?.currentValue
+      // Read from the latest answer, because one choice can move another: a model has its own efforts.
+      const option = normalizeAcpConfig(current).find((item) => item.id === id)
+      if (typeof wanted !== 'string' || !option || option.currentValue === wanted) continue
+      const value = option.values.find((item) => item.value === wanted)
+      const boolean = current.find((item) => item.id === id)?.type === 'boolean'
+      try {
+        if (value) {
+          current = (
+            await agent.setSessionConfigOption({
+              sessionId: providerSessionRef,
+              configId: id,
+              ...(boolean ? { type: 'boolean' as const, value: wanted === 'true' } : { value: wanted }),
+            })
+          ).configOptions
+          continue
+        }
+      } catch {
+        // Reported with the others below.
+      }
+      lost.push(`${option.label} ${value?.label ?? wanted}`)
+    }
+    if (lost.length) {
+      await options.onEvent({
+        type: 'diagnostic',
+        level: 'warning',
+        message: `${label} restarted and could not go back to ${lost.join(', ')}, so it uses its own default for ${lost.length === 1 ? 'that' : 'those'}.`,
+      })
+    }
+    return current
+  }
   const createSession = async (): Promise<void> => {
     const created = await measureAgentStartup(options, 'provider.session.create', async () =>
       agent.newSession({
@@ -526,6 +565,9 @@ export async function startAcpSession(
   } else {
     await createSession()
   }
+  // A restarted agent reports its own defaults, not what this session ran. Claude Code comes back on
+  // its default model and effort, so the row's earlier choices go back before the metadata records them.
+  if (options.session.providerSessionRef) configOptions = await restoreChoices(configOptions)
   replaying = false
   await measureAgentStartup(options, 'provider.metadata', async () =>
     options.onEvent({
