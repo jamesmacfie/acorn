@@ -186,6 +186,15 @@ export function createTaskDraftStore(
     )
     if (available.targetIdentity !== pinned) throw new Error('The project repository changed. Reopen the task draft.')
   }
+  // One task in the cached list, from what the node answered. A list that was never read stays
+  // unread, so the first read still decides every other row.
+  const cacheTask = (id: string, write: (held: Task | undefined) => Task | undefined) =>
+    queryClient.setQueryData<Task[]>(tasksKey, (tasks) => {
+      const held = tasks?.find((task) => task.id === id)
+      const next = tasks && write(held)
+      if (!tasks || !next) return tasks
+      return held ? tasks.map((task) => (task.id === id ? next : task)) : [...tasks, next]
+    })
   const submit = async () => {
     if (!canSubmit()) return
     setError('')
@@ -227,8 +236,10 @@ export function createTaskDraftStore(
         if (!alive || activeNodeId() !== draft.nodeId || projectId() !== project.id) return
         if (onCreated) await onCreated(task)
         if (!alive || activeNodeId() !== draft.nodeId) return
-        await queryClient.invalidateQueries({ queryKey: tasksKey })
-        if (!alive || activeNodeId() !== draft.nodeId) return
+        // The node answered with the task, so the list takes it from that answer and the page opens on
+        // it at once. The list is still read again for the rest, without holding the page back.
+        cacheTask(task.id, (held) => held ?? task)
+        void queryClient.invalidateQueries({ queryKey: tasksKey })
         if (!onCreated) {
           activateTaskSignals(task)
           navigate(pathForTask(task))
@@ -240,7 +251,9 @@ export function createTaskDraftStore(
         if (Object.keys(body).length) {
           await patchTask(draft.task.id, body, draft.nodeId)
           if (!alive || activeNodeId() !== draft.nodeId) return
-          await queryClient.invalidateQueries({ queryKey: tasksKey })
+          // The node took the change, so the dialog closes on it without waiting for the list read.
+          cacheTask(draft.task.id, (task) => task && { ...task, ...body })
+          void queryClient.invalidateQueries({ queryKey: tasksKey })
         }
       }
       if (alive) close()

@@ -5,7 +5,9 @@ import type { Project, Task } from '@acorn/protocol/api.ts'
 
 const mocks = vi.hoisted(() => ({ createTask: vi.fn(), invalidate: vi.fn(), navigate: vi.fn() }))
 vi.mock('@solidjs/router', () => ({ useNavigate: () => mocks.navigate }))
-vi.mock('@tanstack/solid-query', () => ({ useQueryClient: () => ({ invalidateQueries: mocks.invalidate }) }))
+vi.mock('@tanstack/solid-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: mocks.invalidate, setQueryData: () => undefined }),
+}))
 vi.mock('../../infra/node/activeNode', () => ({ activeNodeId: () => null }))
 vi.mock('../tasks/taskMutations', () => ({ createTask: mocks.createTask, patchTask: vi.fn() }))
 vi.mock('../tasks/activate', () => ({ activateTaskSignals: vi.fn(), pathForTask: (task: Task) => `/tasks/${task.id}` }))
@@ -48,24 +50,15 @@ const button = (label: string) =>
     (element) => element.textContent === label,
   )
 
-it('keeps recovery messages and actions hidden while a successful save refreshes the task list', async () => {
-  let finish!: () => void
+it('closes and opens the task on a successful save while the task list is still being read', async () => {
   mocks.createTask.mockResolvedValue(task)
-  mocks.invalidate.mockReturnValue(
-    new Promise<void>((resolve) => {
-      finish = resolve
-    }),
-  )
+  mocks.invalidate.mockReturnValue(new Promise<void>(() => {}))
   mount()
   button('Create task')!.click()
-  await vi.waitFor(() => expect(mocks.invalidate).toHaveBeenCalled())
-  expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('was created')
-  expect(document.querySelector('[role="alert"]')).toBeNull()
-  expect(button('Open task')).toBeUndefined()
-  expect(button('Retry workflow')).toBeUndefined()
-  finish()
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+  expect(mocks.invalidate).toHaveBeenCalled()
   expect(mocks.navigate).toHaveBeenCalledWith('/tasks/created')
+  expect(document.querySelector('[role="alert"]')).toBeNull()
 })
 
 it('shows the failure and neutral recovery guidance, then retries on the created task', async () => {
