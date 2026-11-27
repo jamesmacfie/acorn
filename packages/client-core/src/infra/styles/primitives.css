@@ -1915,6 +1915,11 @@ button.ui-chip:hover { background: var(--bg-hover); border-color: var(--accent);
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+/* `anywhere` breaks lines exactly where `break-word` does. The two differ only in how narrow the
+   box may shrink, and nothing sizes either box by its text. MentionTextarea flips between them on
+   each edit so that WebKit lays the field out in full, for the reason given there. */
+.ui-mentionfield[data-rewrap] > .ui-input,
+.ui-mentionfield[data-rewrap] > .ui-mentionfield-mirror { overflow-wrap: anywhere; }
 .ui-mentionfield > .ui-input { color: var(--text); background: transparent; border: 0; outline: 0; }
 .ui-mentionfield-mirror {
   position: absolute;

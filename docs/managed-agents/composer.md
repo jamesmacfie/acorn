@@ -11,7 +11,8 @@ tones, `accent`, `warn`, and `ok`, which the theme maps like any other tone. A `
 keeps the text color and takes a dotted underline. A textarea can't color
 part of its value, so a `<pre>` mirrors the draft over it and the field's own text is transparent.
 Both share every property that places a glyph. Above 20,000 characters, the mirror is dropped and the
-field paints itself.
+field paints itself. WebKit keeps a textarea's old line breaks after an edit mid-draft, so each edit
+flips `overflow-wrap` between two values that break lines alike, so WebKit lays it out in full.
 
 A command or skill is colored only when the session advertises that name, so `9/11` stays prose and a
 misspelled `/reviw` stays plain. File mentions come from the same worktree file list that builds the
