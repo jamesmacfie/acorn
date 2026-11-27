@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentUsageSnapshot } from '../../shared/usage'
 import type { AgentUsageClient } from './usageClient'
 import { createAgentUsageStore } from './usageStore'
@@ -14,28 +14,26 @@ const deferred = <T>() => {
   return { promise, resolve, reject }
 }
 
-afterEach(() => vi.useRealTimers())
-
 describe('agent usage store', () => {
-  it('reference-counts consumers and maintains only one polling interval', async () => {
-    vi.useFakeTimers()
+  it('reads on first consumer, and polls only while something shows usage', async () => {
     const client: AgentUsageClient = {
       read: vi.fn(async () => snapshot(Date.now())),
       refresh: vi.fn(async () => snapshot(Date.now())),
       refreshProvider: vi.fn(async () => snapshot(Date.now())),
     }
     const store = createAgentUsageStore(client)
+    await store.poll()
+    expect(client.read).not.toHaveBeenCalled()
     const firstCleanup = store.init()
     const secondCleanup = store.init()
-    await vi.advanceTimersByTimeAsync(0)
     expect(client.read).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    await store.poll()
     expect(client.read).toHaveBeenCalledTimes(2)
     firstCleanup()
-    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    await store.poll()
     expect(client.read).toHaveBeenCalledTimes(3)
     secondCleanup()
-    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    await store.poll()
     expect(client.read).toHaveBeenCalledTimes(3)
   })
 

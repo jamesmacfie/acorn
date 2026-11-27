@@ -42,6 +42,7 @@ import { PROVIDER_MARKS } from '../contract/providerMarks.ts'
 import { providerStartable } from '../contract/newSessionChoices.ts'
 import { composerExpansionSlice } from './composer/composerPrefs'
 import { sessionContextContribution } from './sessionContextContribution'
+import { agentUsageScheduleContribution } from './usage/usageStore'
 
 // The conversation, for whoever else has a session to draw (`AGENTS_CONVERSATION`). Lazy like the
 // settings pages below: the Workflows run pane is the only other caller and most windows never open
@@ -223,6 +224,7 @@ export const agentsClientPlugin: ClientPlugin = {
     // The task row's agent state, in the rail's top-right corner. The host owns the corner and the
     // collision rules; this plugin only says what is true.
     ctx.railMarkers.register(agentRailMarkerContribution)
+    ctx.schedules.register(agentUsageScheduleContribution)
     ctx.sources.register(agentCenterSourceContribution)
     ctx.contextMenus.register({
       id: 'agents.sessions.mark-read',
