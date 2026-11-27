@@ -28,6 +28,7 @@
     "dev:tui:agent:ui": "pnpm --filter @acorn/tui agent:ui",
     "dev:tui:agent:flow": "node apps/tui/scripts/agent/flow-cli.mjs",
     "dev:no-watch": "pnpm --filter @acorn/desktop dev:no-watch",
+    "dev:installed": "node scripts/dev-installed.mjs",
     "dev:remote": "node scripts/remote-node.mjs",
     "dev:node": "pnpm --filter @acorn/node dev:node",
     "dev:mobile": "pnpm --filter @acorn/mobile dev:app",
