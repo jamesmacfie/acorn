@@ -98,7 +98,7 @@ export function createAttentionInbox(): () => AttentionInbox {
   // not show until the inbox was remade.
   onCleanup(
     onAttentionStateChange(() => {
-      for (const { refetch } of sources) void refetch()
+      for (const { source, refetch } of sources) if (!source.refreshesItself) void refetch()
     }),
   )
 
