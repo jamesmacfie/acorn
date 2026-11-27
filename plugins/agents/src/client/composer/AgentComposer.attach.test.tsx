@@ -15,12 +15,13 @@ const uploadAttachment = vi.fn(async (_taskId: string, file: File) => ({
   mediaType: file.type,
   byteSize: file.size,
 }))
+const patch = vi.fn(async (..._args: unknown[]): Promise<unknown> => ({}))
 vi.mock('../sessions/managedClient', () => ({
   managedAgentApi: {
     uploadAttachment: (taskId: string, file: File) => uploadAttachment(taskId, file),
     attachment: async () => null,
     removeAttachment: async () => ({ removed: true }),
-    patch: async () => ({}),
+    patch: (...args: unknown[]) => patch(...args),
     cancel: async () => ({}),
   },
 }))
@@ -51,12 +52,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
   uploadAttachment.mockClear()
   readJson.mockClear()
+  patch.mockReset()
   // The draft outlives the render: it is the session's, in a module map (`composerDraftState`), so
   // one test's attachment is the next one's starting state.
   clearComposerDrafts()
 })
 
-const mount = (options: { session?: () => AgentSession; autoFocus?: boolean; disabled?: boolean } = {}) => {
+const mount = (
+  options: {
+    session?: () => AgentSession
+    autoFocus?: boolean
+    disabled?: boolean
+    onSessionUpdated?: (session: AgentSession) => void
+  } = {},
+) => {
   const host = document.createElement('div')
   document.body.append(host)
   cleanups.push(
@@ -66,7 +75,7 @@ const mount = (options: { session?: () => AgentSession; autoFocus?: boolean; dis
           session={options.session?.() ?? session}
           autoFocus={options.autoFocus}
           disabled={options.disabled}
-          onSessionUpdated={() => {}}
+          onSessionUpdated={options.onSessionUpdated ?? (() => {})}
           onSent={() => {}}
         />
       ),
@@ -231,5 +240,81 @@ describe('unguarded commands warning', () => {
     setCurrent(withMode('default'))
     await vi.waitFor(() => expect(box.dataset.tone).toBeUndefined())
     expect(mark()).toBeNull()
+  })
+})
+
+// A model or reasoning pick shows before the node answers. Any other option can be a permission mode,
+// so the select waits for the node instead and is disabled meanwhile.
+describe('changing a session option', () => {
+  const option = (id: string, category: string, currentValue: string) => ({
+    id,
+    label: id,
+    category,
+    currentValue,
+    values: [
+      { value: 'a', label: `${id} A` },
+      { value: 'b', label: `${id} B` },
+    ],
+  })
+  const withOptions = (model: string, mode = 'a') =>
+    ({
+      ...session,
+      config: { configOptions: [option('model', 'model', model), option('mode', 'mode', mode)] },
+    }) as unknown as AgentSession
+  const native = (host: HTMLElement, index: number) => host.querySelectorAll<HTMLSelectElement>('select')[index]!
+  // What the trigger buttons say, which is what a person reads. The hidden native select keeps
+  // whatever the test wrote into it.
+  const shown = (host: HTMLElement) =>
+    [...host.querySelectorAll('button')].map((button) => button.textContent?.replace('▾', '').trim())
+  const choose = (select: HTMLSelectElement, value: string) => {
+    select.value = value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+  const deferred = () => {
+    let settle!: { resolve: (value: unknown) => void; reject: (error: Error) => void }
+    const promise = new Promise((resolve, reject) => (settle = { resolve, reject }))
+    return { promise, ...settle }
+  }
+
+  it('shows a model pick at once and keeps it when the node agrees', async () => {
+    const [current, setCurrent] = createSignal(withOptions('a'))
+    const host = mount({ session: current, onSessionUpdated: setCurrent })
+    const answer = deferred()
+    patch.mockReturnValueOnce(answer.promise)
+
+    choose(native(host, 0), 'b')
+    await vi.waitFor(() => expect(shown(host)).toContain('model B'))
+
+    answer.resolve(withOptions('b'))
+    await vi.waitFor(() => expect(current().config.configOptions).toEqual(withOptions('b').config.configOptions))
+    expect(shown(host)).toContain('model B')
+  })
+
+  it("puts a model pick back and shows the node's error when it refuses", async () => {
+    const host = mount({ session: () => withOptions('a') })
+    const answer = deferred()
+    patch.mockReturnValueOnce(answer.promise)
+
+    choose(native(host, 0), 'b')
+    await vi.waitFor(() => expect(shown(host)).toContain('model B'))
+
+    answer.reject(new Error("Provider did not advertise value 'b' for 'model'."))
+    await vi.waitFor(() => expect(shown(host)).toContain('model A'))
+    expect(host.textContent).toContain("Provider did not advertise value 'b'")
+  })
+
+  it('waits for the node before showing a mode, with the select disabled meanwhile', async () => {
+    const [current, setCurrent] = createSignal(withOptions('a', 'a'))
+    const host = mount({ session: current, onSessionUpdated: setCurrent })
+    const answer = deferred()
+    patch.mockReturnValueOnce(answer.promise)
+
+    choose(native(host, 1), 'b')
+    await vi.waitFor(() => expect(native(host, 1).disabled).toBe(true))
+    expect(shown(host)).toContain('mode A')
+
+    answer.resolve(withOptions('a', 'b'))
+    await vi.waitFor(() => expect(native(host, 1).disabled).toBe(false))
+    expect(shown(host)).toContain('mode B')
   })
 })

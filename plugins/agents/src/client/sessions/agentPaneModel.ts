@@ -338,8 +338,19 @@ export function createAgentPaneModel(task: Task, pane: PaneModelContext) {
     const title = renameText().trim()
     setDialog(null)
     if (!target || !title || title === target.title) return
+    // The new title shows before the node answers. It is written onto the row the store holds, not the
+    // one the dialog opened on, because the store keeps whichever row is further along. A refusal puts
+    // the old title back unless something renamed the session since.
+    const held = () => managedAgentStore.sessions().find((session) => session.id === target.id)
+    managedAgentStore.upsertSession({ ...(held() ?? target), title })
     await action(async () => {
-      managedAgentStore.upsertSession(await managedAgentApi.patch(target.id, { title }))
+      try {
+        managedAgentStore.upsertSession(await managedAgentApi.patch(target.id, { title }))
+      } catch (caught) {
+        const current = held()
+        if (current?.title === title) managedAgentStore.upsertSession({ ...current, title: target.title })
+        throw caught
+      }
     })
   }
 

@@ -15,6 +15,8 @@ import { createQuery, useQueryClient } from '@tanstack/solid-query'
 import { activeNodeId, prefsOptions, queryOwner, tasksOptions, toast } from '@acorn/plugin-api/client'
 import type { AgentNormalizedEvent, AgentSessionSnapshot } from '../../contract/wire.ts'
 import AgentEventCard from './AgentEventCard'
+import PendingTurnCard from './PendingTurnCard'
+import type { PendingTurn } from '../composer/pendingTurns'
 import {
   cardForSeq,
   cardTurnId,
@@ -42,12 +44,12 @@ import { readingPlace, rememberReadingPlace } from './readingPlaceStore'
 import { managedAgentStore } from './managedStore'
 import { codexPlanHandoffState, type CodexPlanHandoffState } from '../../shared/codexPlanHandoff'
 
-// The session's stream, as a `Timeline` of cards. The scroller, staying on the newest turn until the
-// reader scrolls away, and the place a reader comes back to are all the kit timeline's (`follow`).
 // How many of the newest turns a view draws in the turn that opens it, and how many more join each
 // frame after. Enough to fill a tall pane with short tool cards.
 const OPENING_TURNS = 40
 
+// The session's stream, as a `Timeline` of cards. The scroller, staying on the newest turn until the
+// reader scrolls away, and the place a reader comes back to are all the kit timeline's (`follow`).
 export default function AgentTranscript(props: {
   taskId: string
   snapshot: AgentSessionSnapshot
@@ -69,6 +71,8 @@ export default function AgentTranscript(props: {
   onExitSubagent: () => void
   onRequestResolved: () => void
   onPlanImplemented?: () => void
+  /** Sent messages the Node hasn't drawn yet, after the last real card (../composer/pendingTurns.ts). */
+  pending?: readonly PendingTurn[]
 }) {
   const queryClient = useQueryClient()
   const prefs = createQuery(() => prefsOptions(true))
@@ -168,10 +172,6 @@ export default function AgentTranscript(props: {
   // A different view starts on its own newest page. How far back the reader went in one session says
   // nothing about the next, and keeping it would draw a thousand cards of a transcript nobody asked for.
   const drawn = createTimelineWindow(itemKeys, viewId)
-  // A request a notice or the sidebar named has to be drawn before its card can take focus. Once per
-  // request and view: the request stays named after it is answered, and revealing it again on every
-  // event would undo each trim at the live end and rebuild the pages it dropped.
-  let revealedFor = ''
   // A view opened on the live end draws its newest turns in the turn that opened it, and the rest of
   // its page a step per frame after the first paint. Mounting the whole page at once held the click
   // that switched sessions for every card's markdown, when only the last screenful is in view. A
@@ -213,6 +213,10 @@ export default function AgentTranscript(props: {
     drawWholePage()
     return drawn.reveal(key)
   }
+  // A request a notice or the sidebar named has to be drawn before its card can take focus. Once per
+  // request and view: the request stays named after it is answered, and revealing it again on every
+  // event would undo each trim at the live end and rebuild the pages it dropped.
+  let revealedFor = ''
   createComputed(() => {
     const requestId = props.focusRequestId
     if (!requestId) return
@@ -328,7 +332,7 @@ export default function AgentTranscript(props: {
         }}
       </Show>
       <Show
-        when={items().length}
+        when={items().length || props.pending?.length}
         fallback={
           <EmptyState
             icon={<Icon name="sparkles" tone="accent" />}
@@ -353,11 +357,11 @@ export default function AgentTranscript(props: {
             props.onControls?.({
               ...api,
               toTop: () => {
+                drawWholePage()
                 drawn.showAll()
                 api.toTop()
               },
             })
-                drawWholePage()
           }
           // The projected count, for the timeline's health reading, against the drawn count.
           total={total()}
@@ -384,6 +388,17 @@ export default function AgentTranscript(props: {
           <AgentToolFoldContext.Provider value={foldSetting}>
             <For each={shownKeys()}>{(key, index) => row(key, index)}</For>
           </AgentToolFoldContext.Provider>
+          <For each={props.pending}>
+            {(entry, index) => (
+              <Timeline.Turn
+                key={entry.key}
+                position={total() + index() + 1}
+                setSize={total() + (props.pending?.length ?? 0)}
+              >
+                <PendingTurnCard entry={entry} taskId={props.taskId} />
+              </Timeline.Turn>
+            )}
+          </For>
         </Timeline>
       </Show>
     </>

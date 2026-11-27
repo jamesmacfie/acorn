@@ -51,7 +51,8 @@ export default function AgentRequestCard(props: {
       return { ...current, [id]: on ? [...chosen, label] : chosen.filter((value) => value !== label) }
     })
   }
-  const [busy, setBusy] = createSignal(false)
+  // The control the person pressed, which shows the spinner while the others wait disabled.
+  const [busy, setBusy] = createSignal<string | null>(null)
   const [error, setError] = createSignal('')
   const [explanation, setExplanation] = createSignal(retainedExplanation(props.request.id))
   const [explainError, setExplainError] = createSignal('')
@@ -81,9 +82,9 @@ export default function AgentRequestCard(props: {
     return narrow() && questions().length === 1 && !only!.multiple && only!.options?.length ? only : undefined
   }
 
-  async function resolve(resolution: unknown) {
+  async function resolve(resolution: unknown, pressed: string) {
     if (busy() || props.request.status !== 'pending') return
-    setBusy(true)
+    setBusy(pressed)
     setError('')
     try {
       await managedAgentApi.resolve(props.request.sessionId, props.request.providerRequestId, resolution)
@@ -91,7 +92,7 @@ export default function AgentRequestCard(props: {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to resolve this request.')
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -169,8 +170,14 @@ export default function AgentRequestCard(props: {
                           <For each={question.options}>
                             {(option) => (
                               <Button
-                                disabled={busy() || props.request.status !== 'pending'}
-                                onPress={() => void resolve({ answers: { [question.id]: option.label } })}
+                                disabled={!!busy() || props.request.status !== 'pending'}
+                                busy={busy() === `answer:${question.id}:${option.label}`}
+                                onPress={() =>
+                                  void resolve(
+                                    { answers: { [question.id]: option.label } },
+                                    `answer:${question.id}:${option.label}`,
+                                  )
+                                }
                               >
                                 {option.label}
                               </Button>
@@ -210,8 +217,9 @@ export default function AgentRequestCard(props: {
         <Inline wrap even={narrow()}>
           <Show when={questions().length && !tapToAnswer()}>
             <Button
-              disabled={busy() || props.request.status !== 'pending'}
-              onPress={() => void resolve({ answers: answers() })}
+              disabled={!!busy() || props.request.status !== 'pending'}
+              busy={busy() === 'submit'}
+              onPress={() => void resolve({ answers: answers() }, 'submit')}
             >
               Submit answers
             </Button>
@@ -220,8 +228,9 @@ export default function AgentRequestCard(props: {
             {(option) => (
               <Button
                 tone={option.kind?.startsWith('reject') ? 'danger' : 'neutral'}
-                disabled={busy() || props.request.status !== 'pending'}
-                onPress={() => void resolve({ optionId: option.id })}
+                disabled={!!busy() || props.request.status !== 'pending'}
+                busy={busy() === `option:${option.id}`}
+                onPress={() => void resolve({ optionId: option.id }, `option:${option.id}`)}
               >
                 {option.label}
               </Button>

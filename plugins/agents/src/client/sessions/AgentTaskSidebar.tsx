@@ -114,7 +114,7 @@ function NewSessionButton(props: { task: Task; model: AgentPaneModel }) {
         <Button
           variant="solid"
           size="sm"
-          disabled={props.model.creating()}
+          busy={props.model.creating()}
           onPress={() => void props.model.createSession(start())}
         >
           New {choiceLabel(start())} session

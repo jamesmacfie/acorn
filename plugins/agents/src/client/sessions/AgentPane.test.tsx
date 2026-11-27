@@ -259,6 +259,21 @@ describe('the New menu', () => {
 describe('stopping the selected agent', () => {
   const stop = () => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Stop')!
 
+  // The node decides when the agent has stopped, so the press shows as busy rather than as stopped.
+  it('shows the press as busy at once, until the node answers', async () => {
+    let answer!: (value: { ok: boolean }) => void
+    cancel.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    mount(session({ runtimeState: 'working' }))
+    await settle()
+    expect(stop().getAttribute('aria-busy')).toBeNull()
+    stop().click()
+    expect(stop().getAttribute('aria-busy')).toBe('true')
+    expect(cancel).toHaveBeenCalledWith('sess-1')
+    answer({ ok: true })
+    await settle()
+    expect(stop().getAttribute('aria-busy')).toBeNull()
+  })
+
   it('stops a running Codex child under a ready parent and restores parent controls on return', async () => {
     mount(
       session({

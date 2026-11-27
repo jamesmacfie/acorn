@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createResource, For, Match, Show, Switch, type JSX } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
 import { createQuery, useQueryClient } from '@tanstack/solid-query'
 import {
   clientCapability,
@@ -190,13 +190,20 @@ export function AgentDetailHeader(props: { task: Task; model: AgentPaneModel }) 
     const session = model.selected()
     return !!session && (subagentId() ? canStopSubagent(session, subagent()) : canStopAgent(session))
   }
+  // The session a Stop press is waiting on. The node decides when the agent has stopped, so the button
+  // shows it is working on the press rather than drawing the agent as stopped.
+  const [stopping, setStopping] = createSignal<string | null>(null)
+  const stopPending = () => stopping() != null && stopping() === model.selected()?.id
   const stop = () => {
     const session = model.selected()
     const childId = subagentId()
     if (!session) return
-    void model.action(() =>
-      childId ? managedAgentApi.cancelSubagent(session.id, childId) : managedAgentApi.cancel(session.id),
-    )
+    setStopping(session.id)
+    void model
+      .action(() =>
+        childId ? managedAgentApi.cancelSubagent(session.id, childId) : managedAgentApi.cancel(session.id),
+      )
+      .finally(() => setStopping((current) => (current === session.id ? null : current)))
   }
   const stateWords = () => {
     const session = model.selected()
@@ -284,7 +291,7 @@ export function AgentDetailHeader(props: { task: Task; model: AgentPaneModel }) 
     <Button
       label={`New ${choiceLabel(choice)} session`}
       size="sm"
-      disabled={model.creating()}
+      busy={model.creating()}
       onPress={() => void model.createSession(choice)}
     >
       <Inline gap="inline">
@@ -435,7 +442,7 @@ export function AgentDetailHeader(props: { task: Task; model: AgentPaneModel }) 
               </Button>
             </Show>
           </Only>
-          <Button size="sm" disabled={!canStop()} onPress={stop}>
+          <Button size="sm" disabled={!canStop()} busy={stopPending()} onPress={stop}>
             Stop
           </Button>
           {sessionMenu(false)}
@@ -445,7 +452,7 @@ export function AgentDetailHeader(props: { task: Task; model: AgentPaneModel }) 
         <Only formFactors={['narrow']}>
           {stateIcon(stateWords())}
           <Show when={canStop()}>
-            <IconButton icon="circle-stop" label="Stop" size="sm" onPress={stop} />
+            <IconButton icon="circle-stop" label="Stop" size="sm" busy={stopPending()} onPress={stop} />
           </Show>
         </Only>
       </Show>

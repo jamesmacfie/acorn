@@ -10,10 +10,13 @@ import { extensionPointRegistry, extensionRegistry, type ExtensionContribution }
 // agent: a harness that asked for several and is handed one string cannot tell them apart.
 
 const posted: unknown[] = []
+// What the next answer waits on before it settles. Resolved unless a test holds it.
+let answered: Promise<void> = Promise.resolve()
 vi.mock('./managedClient', () => ({
   managedAgentApi: {
     resolve: async (_sessionId: string, _requestId: string, resolution: unknown) => {
       posted.push(resolution)
+      await answered
     },
   },
 }))
@@ -366,5 +369,36 @@ describe('revealing a request without stealing the caret', () => {
     setOn(true)
     await flush()
     expect(document.activeElement).toBe(card)
+  })
+})
+
+// The pressed answer shows a spinner until the Node takes it, and the other answers wait disabled.
+// Nothing is drawn as granted early: a permission is the Node's to record.
+describe('answering a permission', () => {
+  it('shows the spinner on the pressed button only, until the Node answers', async () => {
+    let release!: () => void
+    answered = new Promise((resolve) => (release = resolve))
+    const host = drawRequest({
+      ...request(false),
+      kind: 'permission',
+      payload: {
+        options: [
+          { id: 'allow', label: 'Allow', kind: 'allow_once' },
+          { id: 'reject', label: 'Reject', kind: 'reject_once' },
+        ],
+      },
+    })
+    const button = (label: string) => [...host.querySelectorAll('button')].find((el) => el.textContent === label)!
+
+    button('Allow').click()
+    expect(button('Allow').getAttribute('aria-busy')).toBe('true')
+    expect(button('Reject').getAttribute('aria-busy')).toBeNull()
+    expect(button('Reject').disabled).toBe(true)
+    expect(posted).toEqual([{ optionId: 'allow' }])
+
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(button('Allow').getAttribute('aria-busy')).toBeNull()
+    answered = Promise.resolve()
   })
 })
