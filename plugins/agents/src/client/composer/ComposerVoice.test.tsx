@@ -1,4 +1,6 @@
 import { render } from 'solid-js/web'
+import type { JSX } from 'solid-js'
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readJson } from '@acorn/plugin-api/client'
 import { openMicrophone } from './voiceRecorder'
@@ -19,6 +21,10 @@ const engine = (state: string) => ({
   engine: { pluginId: 'voice', id: 'local', label: 'On-device speech', state },
 })
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
+const withClient = (queries: QueryClient, view: () => JSX.Element) => () => (
+  <QueryClientProvider client={queries}>{view()}</QueryClientProvider>
+)
 
 let dispose = () => {}
 afterEach(() => {
@@ -37,15 +43,18 @@ it('counts up from zero and moves the meter while an engine finishes loading', a
   const host = document.createElement('div')
   document.body.append(host)
   let toggle = () => {}
-  dispose = render(() => {
-    const voice = createComposerVoice({ nodeId: () => null, owns: () => false, begin: () => () => {} })
-    return (
-      <>
-        {voice.button()}
-        {voice.pill()}
-      </>
-    )
-  }, host)
+  dispose = render(
+    withClient(client(), () => {
+      const voice = createComposerVoice({ nodeId: () => null, owns: () => false, begin: () => () => {} })
+      return (
+        <>
+          {voice.button()}
+          {voice.pill()}
+        </>
+      )
+    }),
+    host,
+  )
   await wait(10)
   toggle = () => (host.querySelector('button[aria-label="Dictate"]') as HTMLButtonElement).click()
   toggle()
@@ -60,4 +69,28 @@ it('counts up from zero and moves the meter while an engine finishes loading', a
   onLevel(0.1)
   await wait(20)
   expect(host.querySelector('.ui-meter-fill')?.getAttribute('style')).toContain('0.8')
+})
+
+it('asks the Node once for every composer on it, and a focus within the stale time asks nothing', async () => {
+  vi.mocked(readJson).mockResolvedValue(engine('ready'))
+  const queries = client()
+  const voices: ReturnType<typeof createComposerVoice>[] = []
+  const composer = () => {
+    const voice = createComposerVoice({ nodeId: () => 'n1', owns: () => false, begin: () => () => {} })
+    voices.push(voice)
+    return voice.button()
+  }
+  const host = document.createElement('div')
+  document.body.append(host)
+  dispose = render(withClient(queries, composer), host)
+  await wait(10)
+  const other = document.createElement('div')
+  document.body.append(other)
+  const second = render(withClient(queries, composer), other)
+  await wait(10)
+  for (const voice of voices) voice.refresh()
+  await wait(10)
+  expect(vi.mocked(readJson)).toHaveBeenCalledTimes(1)
+  expect(document.querySelectorAll('button[aria-label="Dictate"]')).toHaveLength(2)
+  second()
 })

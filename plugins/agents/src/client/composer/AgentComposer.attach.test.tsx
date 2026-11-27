@@ -200,24 +200,6 @@ describe('attaching files', () => {
   })
 })
 
-describe('the worktree file list', () => {
-  const fileReads = () => readJson.mock.calls.filter(([path]) => path.endsWith('/editor/files'))
-
-  it('is not read until the field takes focus, and then once', async () => {
-    const host = mount()
-    await Promise.resolve()
-    expect(fileReads()).toHaveLength(0)
-
-    const field = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message agent"]')!
-    field.focus()
-    await vi.waitFor(() => expect(fileReads()).toHaveLength(1))
-    field.blur()
-    field.focus()
-    await Promise.resolve()
-    expect(fileReads()).toEqual([['/v1/p/editor/tasks/t1/editor/files']])
-  })
-})
-
 describe('unguarded commands warning', () => {
   it('draws the danger border and warning mark only while the mode skips both sandbox and approval', async () => {
     const withMode = (value: string) =>

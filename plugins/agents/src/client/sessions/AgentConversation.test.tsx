@@ -216,12 +216,13 @@ describe('the conversation in a pane region', () => {
     }
 
     await managedAgentStore.loadSnapshot(long.id)
-    const first = page()
-    expect(first).toEqual({ rows: 200, first: 'long 51', earlier: 'Show earlier (50)' })
+    // The page grows to its full size over the frames after the opening one.
+    const first = { rows: 200, first: 'long 51', earlier: 'Show earlier (50)' }
+    await vi.waitFor(() => expect(page()).toEqual(first))
     setSelected(SESSION)
     await vi.waitFor(() => expect(host.textContent).toContain('hello'))
     setSelected(long.id)
-    expect(page()).toEqual(first)
+    await vi.waitFor(() => expect(page()).toEqual(first))
   })
 
   it('changes conversations when a workflow pane selects another step', async () => {

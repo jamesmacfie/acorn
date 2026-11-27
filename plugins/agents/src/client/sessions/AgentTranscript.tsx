@@ -5,6 +5,7 @@ import {
   createSelector,
   createSignal,
   For,
+  on,
   onCleanup,
   Show,
   untrack,
@@ -43,6 +44,10 @@ import { codexPlanHandoffState, type CodexPlanHandoffState } from '../../shared/
 
 // The session's stream, as a `Timeline` of cards. The scroller, staying on the newest turn until the
 // reader scrolls away, and the place a reader comes back to are all the kit timeline's (`follow`).
+// How many of the newest turns a view draws in the turn that opens it, and how many more join each
+// frame after. Enough to fill a tall pane with short tool cards.
+const OPENING_TURNS = 40
+
 export default function AgentTranscript(props: {
   taskId: string
   snapshot: AgentSessionSnapshot
@@ -167,6 +172,47 @@ export default function AgentTranscript(props: {
   // request and view: the request stays named after it is answered, and revealing it again on every
   // event would undo each trim at the live end and rebuild the pages it dropped.
   let revealedFor = ''
+  // A view opened on the live end draws its newest turns in the turn that opened it, and the rest of
+  // its page a step per frame after the first paint. Mounting the whole page at once held the click
+  // that switched sessions for every card's markdown, when only the last screenful is in view. A
+  // reader returning to an older turn gets the whole page at once, because the Timeline has to find
+  // that turn on its first pass. Anything that asks for a particular turn ends the growing.
+  const [opening, setOpening] = createSignal(Infinity)
+  let growth = 0
+  const drawWholePage = () => {
+    if (growth) cancelAnimationFrame(growth)
+    growth = 0
+    setOpening(Infinity)
+  }
+  onCleanup(drawWholePage)
+  createComputed(
+    on(viewId, (view) =>
+      untrack(() => {
+        drawWholePage()
+        if (typeof requestAnimationFrame !== 'function' || readingPlace(view).at !== 'live') return
+        setOpening(OPENING_TURNS)
+        // The first callback runs before the opening frame paints, so growing starts on the second.
+        const grow = (step: boolean) => {
+          growth = requestAnimationFrame(() => {
+            if (step && opening() + OPENING_TURNS >= drawn.keys().length) return drawWholePage()
+            if (step) setOpening((count) => count + OPENING_TURNS)
+            grow(true)
+          })
+        }
+        grow(false)
+      }),
+    ),
+  )
+  const shownKeys = createMemo(() => {
+    const keys = drawn.keys()
+    return keys.length > opening() ? keys.slice(keys.length - opening()) : keys
+  })
+  // Turns of the page not drawn yet, which sit between the hidden history and the first drawn turn.
+  const growing = () => drawn.keys().length - shownKeys().length
+  const reveal = (key: string) => {
+    drawWholePage()
+    return drawn.reveal(key)
+  }
   createComputed(() => {
     const requestId = props.focusRequestId
     if (!requestId) return
@@ -175,7 +221,7 @@ export default function AgentTranscript(props: {
     const target = items().find((item) => item.event.type === 'request' && item.event.requestId === requestId)
     if (!target) return
     revealedFor = wanted
-    drawn.reveal(target.key)
+    reveal(target.key)
   })
   // The event a link named (docs/managed-agents/transcript.md § Links to a message). Its card is drawn
   // and focused once per link. An event the store doesn't hold, past the session's end or removed by
@@ -194,7 +240,7 @@ export default function AgentTranscript(props: {
       )
       const target = held ? cardForSeq(items(), link.seq) : undefined
       setLinkedKey(target?.key)
-      if (target) drawn.reveal(target.key)
+      if (target) reveal(target.key)
       if (!held) toast("That message's history was removed.")
     })
   })
@@ -228,7 +274,7 @@ export default function AgentTranscript(props: {
     const draw = () => (
       <Timeline.Turn
         key={item().key}
-        position={drawn.start() + index() + 1}
+        position={drawn.start() + growing() + index() + 1}
         setSize={total()}
         focus={isLinked(item().key)}
       >
@@ -311,12 +357,16 @@ export default function AgentTranscript(props: {
                 api.toTop()
               },
             })
+                drawWholePage()
           }
           // The projected count, for the timeline's health reading, against the drawn count.
           total={total()}
           hidden={drawn.start()}
-          onShowEarlier={drawn.showEarlier}
-          reveal={drawn.reveal}
+          onShowEarlier={() => {
+            drawWholePage()
+            drawn.showEarlier()
+          }}
+          reveal={reveal}
           onTrim={drawn.trim}
         >
           {/*
@@ -332,7 +382,7 @@ export default function AgentTranscript(props: {
           {/* One fold setting for the whole list, read by every tool card below it. See the note on
               createAgentToolFoldSetting for why it is not resolved per card. */}
           <AgentToolFoldContext.Provider value={foldSetting}>
-            <For each={drawn.keys()}>{(key, index) => row(key, index)}</For>
+            <For each={shownKeys()}>{(key, index) => row(key, index)}</For>
           </AgentToolFoldContext.Provider>
         </Timeline>
       </Show>
