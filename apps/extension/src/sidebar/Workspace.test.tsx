@@ -72,6 +72,8 @@ function mount(options: { url?: string; sites?: ProjectSite[] } = {}) {
     // Every task's conversations, and those archived here, which the lists leave out.
     sessions: [session] as BridgeAgentSession[],
     archived: [] as string[],
+    // How many of the next conversation reads find the Node not answering.
+    failSessions: 0,
   }
   const nodes = () => ({
     nodes: ['n1', 'n2'].map((nodeId) => ({ nodeId, label: nodeId, endpoint: `https://${nodeId}.test`, local: false })),
@@ -139,6 +141,11 @@ function mount(options: { url?: string; sites?: ProjectSite[] } = {}) {
   fake.onNativeMessage = (raw, host) => {
     const request = raw as Request
     state.requests.push(request)
+    if (request.op === 'sessions.list' && state.failSessions > 0) {
+      state.failSessions--
+      host.send({ v: 1, id: request.id, ok: false, error: { code: 'node_unreachable', message: 'Timed out.' } })
+      return
+    }
     const reply = () => host.send({ v: 1, id: request.id, ok: true, result: answer(request) })
     if (request.op === 'sites.list' && state.holdSites) state.held.push(reply)
     else reply()
@@ -583,6 +590,40 @@ describe('This page', () => {
     fake.hosts[0]!.send({ v: 1, event: 'status', status: { nodeId: 'n1', state: 'online' } })
     await settle(20)
     expect(strips()).toEqual(['This page is in Speed up searchSwitch'])
+  })
+
+  describe('a Node that does not answer a read', () => {
+    afterEach(() => vi.useRealTimers())
+    const banner = (root: HTMLElement) => root.querySelector('.banner.problem')?.textContent ?? null
+    const sessionReads = (state: { requests: Request[] }) =>
+      state.requests.filter((request) => request.op === 'sessions.list').length
+
+    it('says nothing when the second try answers', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { state, root } = mount({ url: 'https://github.com/acme/web/pull/7' })
+      state.taskPages = [pullTask]
+      state.failSessions = 1
+      await vi.advanceTimersByTimeAsync(100)
+      expect(sessionReads(state)).toBe(1)
+      expect(banner(root)).toBeNull()
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(sessionReads(state)).toBe(2)
+      expect(banner(root)).toBeNull()
+    })
+
+    it('says why after both tries fail, and clears once a read answers', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const { fake, state, root } = mount({ url: 'https://github.com/acme/web/pull/7' })
+      state.taskPages = [pullTask]
+      state.failSessions = 2
+      await vi.advanceTimersByTimeAsync(3_100)
+      expect(banner(root)).toBe(
+        'The Node is not answering. Check that it is running and reachable, then retry. Timed out.',
+      )
+      fake.hosts[0]!.send({ v: 1, event: 'agent', nodeId: 'n1', sessions: [], tasks: [], missed: true })
+      await vi.advanceTimersByTimeAsync(100)
+      expect(banner(root)).toBeNull()
+    })
   })
 
   it("goes Home on a page of no task, from the page's task or one opened by hand", async () => {
