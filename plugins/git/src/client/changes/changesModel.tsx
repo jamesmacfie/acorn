@@ -69,6 +69,7 @@ import {
   stackFor,
   stageableRows,
   stagedState,
+  withStaging,
   documentFile,
   viewNodes,
   type ChangeView,
@@ -161,7 +162,11 @@ export function createChangesModel(task: Task, pane: PaneModelContext & { paneSh
     }),
   )
 
-  const groups = createMemo(() => groupChanges(status().changes))
+  // Each path a staging click has asked to move, until the status read after that click answers. Held
+  // that long, not just until the click's own reply, so a poll that lands in between can't flip the
+  // checkbox back. Each click's mark is its own object, and a click clears only its own marks.
+  const [staging, setStaging] = createSignal<ReadonlyMap<string, { staged: boolean }>>(new Map())
+  const groups = createMemo(() => withStaging(groupChanges(status().changes), staging()))
   const selected = createMemo(() => pickSelected(groups(), selectedKey()))
   // Everything the header's one button and each group's checkbox decide from: the rows a staging
   // action can reach, and how much of them is already in the index.
@@ -490,11 +495,31 @@ export function createChangesModel(task: Task, pane: PaneModelContext & { paneSh
   }
 
   // Stage and commit actions. Discard is destructive, so it requires explicit confirmation.
+  // A request that fails outright still reads the status again, because it may have reached git first.
   async function gitAction(fn: () => Promise<{ ok: boolean; reason?: string }>) {
-    const res = await fn()
-    if (!res.ok && res.reason) setActionError(res.reason)
-    else setActionError('')
+    try {
+      const res = await fn()
+      setActionError(!res.ok && res.reason ? res.reason : '')
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Git did not answer.')
+    }
     await refetch()
+  }
+
+  // Draws the click at once (`withStaging`), then hands it to `gitAction`. A refusal clears the mark,
+  // so the row goes back to what git reports and the reason shows in the alert.
+  async function stagingAction(paths: readonly string[], staged: boolean, fn: () => Promise<{ ok: boolean }>) {
+    const mark = { staged }
+    setStaging((current) => new Map([...current, ...paths.map((path) => [path, mark] as const)]))
+    try {
+      await gitAction(fn)
+    } finally {
+      setStaging((current) => {
+        const next = new Map(current)
+        for (const path of paths) if (next.get(path) === mark) next.delete(path)
+        return next
+      })
+    }
   }
 
   // Which backends the wand may spend: ids and labels only, because the key stays on the node. Read
@@ -698,10 +723,20 @@ export function createChangesModel(task: Task, pane: PaneModelContext & { paneSh
     unsent,
     // Paths, not a path: a row's checkbox sends one and a group's sends every unstaged path under it,
     // which is the shape the folder checkbox in the tree view needs too.
-    stage: (paths: string[]) => gitAction(() => localGitApi.stage(task.id, paths)),
-    unstage: (paths: string[]) => gitAction(() => localGitApi.unstage(task.id, paths)),
-    stageAll: () => gitAction(() => localGitApi.stageAll(task.id)),
-    unstageAll: () => gitAction(() => localGitApi.unstageAll(task.id)),
+    stage: (paths: string[]) => stagingAction(paths, true, () => localGitApi.stage(task.id, paths)),
+    unstage: (paths: string[]) => stagingAction(paths, false, () => localGitApi.unstage(task.id, paths)),
+    stageAll: () =>
+      stagingAction(
+        stageable().map((row) => row.path),
+        true,
+        () => localGitApi.stageAll(task.id),
+      ),
+    unstageAll: () =>
+      stagingAction(
+        stageable().map((row) => row.path),
+        false,
+        () => localGitApi.unstageAll(task.id),
+      ),
     // Both are destructive and both arm before they run, through `Menu.Item`'s `confirm`: the row's
     // item in its own menu, Discard all in the header's. So the control is the prompt and the model
     // just does the thing. `oldPath` rides along for a rename, which takes both of its names.

@@ -98,6 +98,21 @@ export function stagedState(rows: readonly FileRow[]): 'all' | 'some' | 'none' {
   return rows.some((row) => row.staged || row.partial) ? 'some' : 'none'
 }
 
+/** The rows with each staging click still in flight drawn as it will land, so a checkbox answers the
+ *  click rather than the node. Rows only: the two staging areas stay as git last reported them, so the
+ *  diff column and the commit button never read a state the index hasn't reached. A row keeps its
+ *  group until the next status read moves it, as a staged untracked file moves to Tracked. */
+export function withStaging(groups: ChangesGroups, staging: ReadonlyMap<string, { staged: boolean }>): ChangesGroups {
+  if (!staging.size) return groups
+  const land = (row: FileRow): FileRow => {
+    const pending = staging.get(row.path)
+    return pending && (pending.staged !== row.staged || row.partial)
+      ? { ...row, staged: pending.staged, partial: false }
+      : row
+  }
+  return { ...groups, tracked: groups.tracked.map(land), untracked: groups.untracked.map(land) }
+}
+
 /** What the commit button does, and what it says.
  *
  *  `staged` commits the index. `tracked` is Zed's rule and removes the most common extra click:
