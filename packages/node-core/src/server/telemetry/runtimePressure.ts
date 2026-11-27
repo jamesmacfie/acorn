@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process'
 import { availableParallelism, freemem, loadavg } from 'node:os'
 import { monitorEventLoopDelay, performance, type IntervalHistogram } from 'node:perf_hooks'
 import type { TelemetryAttrs } from '@acorn/protocol/telemetry.ts'
+import { readSwap } from './hostPressure'
 
 const INTERVAL_MS = 5000
 // Well past the histogram's 20 ms resolution and ordinary scheduling noise.
@@ -19,28 +19,11 @@ type HostSources = {
   swapUsed(): Promise<number | null>
 }
 
-const UNITS: Record<string, number> = { K: 2 ** 10, M: 2 ** 20, G: 2 ** 30, T: 2 ** 40 }
-
-/** `used = 10159.12M` from `sysctl -n vm.swapusage`, in bytes. */
-export function parseSwapUsage(text: string): number | null {
-  const match = /used = ([\d.]+)([KMGT])/.exec(text)
-  return match ? Math.round(Number(match[1]) * UNITS[match[2]!]!) : null
-}
-
-const readSwap = (): Promise<number | null> =>
-  process.platform !== 'darwin'
-    ? Promise.resolve(null)
-    : new Promise((resolve) =>
-        execFile('sysctl', ['-n', 'vm.swapusage'], { timeout: 2_000 }, (error, stdout) =>
-          resolve(error ? null : parseSwapUsage(stdout)),
-        ),
-      )
-
 const HOST: HostSources = {
   load: () => loadavg()[0]!,
   cpus: availableParallelism,
   freeMemory: freemem,
-  swapUsed: readSwap,
+  swapUsed: async () => (await readSwap())?.used ?? null,
 }
 
 /** What the sampler reads. Tests pass fakes; the defaults are the process's own. */

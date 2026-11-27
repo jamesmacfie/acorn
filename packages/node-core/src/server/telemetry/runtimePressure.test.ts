@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { parseSwapUsage, startRuntimePressure } from './runtimePressure'
+import { startRuntimePressure } from './runtimePressure'
 
 afterEach(() => vi.useRealTimers())
 it('samples only while collecting and releases its timer on disposal', () => {
@@ -151,12 +151,5 @@ describe('the host beside the process', () => {
     expect(gauges).toContainEqual(['host.swap.used', 2 ** 30, undefined])
     // Thirteen observed windows, a minute apart at the first and the thirteenth.
     expect(swapUsed).toHaveBeenCalledTimes(2)
-  })
-
-  it('reads swap in use from sysctl', () => {
-    expect(parseSwapUsage('total = 11264.00M  used = 10159.12M  free = 1104.88M  (encrypted)')).toBe(
-      Math.round(10159.12 * 2 ** 20),
-    )
-    expect(parseSwapUsage('nonsense')).toBeNull()
   })
 })

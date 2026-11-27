@@ -1,11 +1,17 @@
 import { createEffect, createMemo, createRoot, onCleanup, untrack } from 'solid-js'
 import { activeNodeId } from '../../../infra/node/activeNode'
 import { hasHostCapability, type HostCapabilityRequirement } from '../../../infra/node/hostCapabilities'
+import { hostPressured } from '../../../infra/node/hostPressure'
 import { hostFocused, hostHidden, onHostVisibilityChange } from '../../../infra/platform'
 import { Registry } from '../../../kit/lib/state/registry'
 import { createLogger } from '../../../infra/telemetry/logger'
 
 const log = createLogger('schedule')
+
+// How much longer every clock waits while the Node says its machine is saturated (docs/schedules.md
+// § Under load). Only the clock waits. Events, visibility edges, and a person's own reads still refresh
+// at once.
+const UNDER_PRESSURE = 4
 
 // Periodic work in the renderer. The same word as the node's `ctx.schedules` for the same idea, and
 // deliberately not the same shape: a node cadence is budgeted and floored at 300s because it runs with
@@ -86,15 +92,14 @@ export function startClientSchedules(): () => void {
             }
           })()
         }
-        // Unfocused, a tick runs only once enough of them have passed to make the slower interval.
+        // Unfocused or under pressure, a tick runs only once enough of them have passed to make the slower
+        // interval.
         let skippedTicks = 0
         const tick = () => {
-          if (
-            entry.unfocusedIntervalMs &&
-            !hostFocused() &&
-            ++skippedTicks * entry.intervalMs < entry.unfocusedIntervalMs
-          )
-            return
+          const interval =
+            (entry.unfocusedIntervalMs && !hostFocused() ? entry.unfocusedIntervalMs : entry.intervalMs) *
+            (hostPressured() ? UNDER_PRESSURE : 1)
+          if (++skippedTicks * entry.intervalMs < interval) return
           skippedTicks = 0
           refresh()
         }

@@ -27,6 +27,7 @@ import { WsViewers, type EventViewer } from './wsViewers'
 import { createWsViewerDispatch, isTaskConfinedWs } from './wsViewerDispatch'
 import { parsePluginChannel } from '@acorn/protocol/plugin/state.ts'
 import { emitEvent, measure } from '../telemetry/collector'
+import { watchHostPressure } from '../telemetry/hostPressure'
 import { createLogger } from '../telemetry/logger'
 
 const log = createLogger('ws')
@@ -501,6 +502,9 @@ export function attachWsHub(server: Server, deps: WsAuthDeps): WsHub {
   }, deps.revocationCheckMs ?? 60_000)
   // A background sweep must never be the reason the process stays alive.
   sweep.unref?.()
+  // Tells every window, while the machine is saturated, to slow its background refresh (docs/schedules.md
+  // § Under load).
+  const stopPressure = watchHostPressure(wsBroadcast)
   const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     // This is the listener's only upgrade handler, so it answers or destroys an upgrade to any other
     // path. Node stops doing that once an 'upgrade' listener exists, and an unanswered socket would stay
@@ -566,6 +570,7 @@ export function attachWsHub(server: Server, deps: WsAuthDeps): WsHub {
     disposed = true
     server.off('upgrade', onUpgrade)
     clearInterval(sweep)
+    stopPressure()
     offRevoked()
     offShellAccess()
     for (const socket of pending) socket.destroy()

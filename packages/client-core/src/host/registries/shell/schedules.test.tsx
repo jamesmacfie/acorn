@@ -2,6 +2,7 @@ import { createSignal } from 'solid-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Disposable } from '../../../kit/lib/state/registry'
 import { clientScheduleRegistry, startClientSchedules } from './schedules'
+import { routeWsFrame } from '../../../infra/node/wsChannels'
 
 const [workflowsAvailable, setWorkflowsAvailable] = createSignal(false)
 vi.mock('../../../infra/node/hostCapabilities', () => ({
@@ -269,6 +270,44 @@ it('slows the clock while the window has no focus, and still answers an event at
     expect(run).toHaveBeenCalledTimes(4)
   } finally {
     focus.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+it('waits four intervals while the Node says its machine is saturated, and still answers an event at once', async () => {
+  vi.useFakeTimers()
+  try {
+    let refresh!: () => void
+    const run = vi.fn()
+    registered.push(
+      clientScheduleRegistry.register({
+        id: 'test.pressure',
+        intervalMs: 10_000,
+        run,
+        subscribe: (edge) => {
+          refresh = edge
+          return () => {}
+        },
+      }),
+    )
+    stop = startClientSchedules()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(run).toHaveBeenCalledTimes(1)
+
+    routeWsFrame({ channel: 'host:pressure' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(run).toHaveBeenCalledTimes(1)
+    refresh()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(run).toHaveBeenCalledTimes(2)
+    routeWsFrame({ channel: 'host:pressure' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(run).toHaveBeenCalledTimes(3)
+
+    // The lease lapses 25 seconds after the last frame, and the clock is back to every tick.
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(run).toHaveBeenCalledTimes(4)
+  } finally {
     vi.useRealTimers()
   }
 })

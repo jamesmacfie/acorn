@@ -105,6 +105,19 @@ whether it has focus through the platform seam. The terminal client always repor
 reports focus from the terminal's focus reports
 ([the platform seam](./architecture/node-api.md#the-platform-seam)).
 
+### Under load
+
+When the machine is saturated, a click waits behind every other process on it, so the windows'
+background clocks slow down until it recovers. The Node reads the one-minute load average every ten
+seconds, and swap at most once a minute (`packages/node-core/src/server/telemetry/hostPressure.ts`). At two runnable threads per core,
+or nine tenths of swap in use, it sends every window a `host:pressure` frame. Each frame is a lease
+that lasts 25 seconds, so a window that joins late catches up within ten seconds, and one that stops
+hearing it goes back to its own pace. While the lease holds, every client schedule waits four times
+its interval: the task status poll runs every 40 seconds focused and every two minutes unfocused, and
+the Docker poll every minute. Only the clock waits. Events, a window becoming visible, and anything a
+person opens or presses still refresh at once. The Node's own schedules keep their cadence: core's
+run hourly or daily, a plugin's at most every five minutes, and a user schedule when its owner asked.
+
 ## Policies
 
 - **Jitter.** Interval cadences get ±5% random skew, so hourly schedules minted at one boot don't fire

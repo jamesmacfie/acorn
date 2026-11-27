@@ -7,13 +7,13 @@ import { wsChannelPrefixes } from '@acorn/client-core/infra/node'
 //
 // Core registers eagerly; compiled plugins register in the post-paint pass.
 describe('registered ws channel prefixes', () => {
-  it('are exactly the nineteen the app expects', async () => {
+  it('are exactly the twenty the app expects', async () => {
     const { startClientPlugins } = await import('../../src/client/activate')
     await startClientPlugins()
     // term, workflow, plugins, tasks, connection, head, run, agent-session, project, terminal,
-    // workspace, workspace-projects, worktree and ws are core's: term is transport on both ends,
+    // workspace, workspace-projects, worktree, ws and host are core's: term is transport on both ends,
     // workflow:notice feeds core's notification pipeline, `ws:shed` is the hub apologising for frames it
-    // dropped under load, and the rest are the node announcing one of its own facts moved
+    // dropped under load, `host:pressure` is the Node saying its machine is saturated, and the rest are the node announcing one of its own facts moved
     // (docs/plugins/events.md § Hearing a core event). `agent-session` rather than `agent` because the
     // latter is the agents plugin's own prefix. `plugin` (singular, one letter from `plugins` and
     // deliberately distinct) is the namespace core claims for every loaded plugin's own live channel.
@@ -26,6 +26,7 @@ describe('registered ws channel prefixes', () => {
       'docker',
       'editor',
       'head',
+      'host',
       'plugin',
       'plugins',
       'project',
