@@ -1,12 +1,11 @@
 // The process broker. See docs/security/process-and-paths.md § Process, path, and configuration controls for the
 // guarantee this gives every caller.
-import { spawn } from 'node:child_process'
 import { basename } from 'node:path'
-import { StringDecoder } from 'node:string_decoder'
 import { childEnv } from '../taskEnv'
 import { emitEvent, measure } from '../telemetry/collector'
 import { spawnsReady } from './loginShellPath'
 import { lowerPriority } from './priority'
+import type { ProcResult, SpawnHooks, SpawnSpec } from './procSpawn'
 
 // Per stream, not combined: matches the cap plugins/http already enforces on command variables.
 export const DEFAULT_MAX_OUTPUT_BYTES = 1 << 20
@@ -50,20 +49,7 @@ export type ProcSpec = {
   priority?: 'interactive' | 'background'
 }
 
-export type ProcResult = {
-  code: number | null
-  signal: NodeJS.Signals | null
-  stdout: string
-  stderr: string
-  timedOut: boolean
-  aborted: boolean
-  // At least one stream hit maxOutputBytes. The process was not killed for it; some callers want the side
-  // effect to complete and only sample the output.
-  truncated: boolean
-  // Set when the process could not be started at all (ENOENT for a missing binary). Distinguishing this
-  // from "ran and failed" is what lets a caller say "docker is not installed".
-  spawnError: string | null
-}
+export type { ProcResult } from './procSpawn'
 
 // Which parent variables a child may see. Everything not named here is absent, including every ACORN_*
 // token the node injects into its own process and every secret binding.
@@ -114,157 +100,44 @@ export async function runProcess(spec: ProcSpec): Promise<ProcResult> {
   return measure('core', 'proc.spawn', () => spawnProcess(spec, label), { file: label })
 }
 
-function spawnProcess(spec: ProcSpec, label: string): Promise<ProcResult> {
+// Starting a child blocks the thread that asks until the child is running, and on a Mac short of memory
+// that takes long enough to hold up every request behind it. So the spawn runs on a worker thread
+// (./procWorker.ts), and on this one only where a build has no worker file or the worker has stopped.
+// `ACORN_SPAWN_INLINE=1` keeps every spawn on this thread, for telling the two apart.
+let offThread: Promise<typeof import('./procWorkerClient').spawnInWorker | null> | undefined
+
+async function spawnProcess(spec: ProcSpec, label: string): Promise<ProcResult> {
+  const timeoutMs = spec.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const maxOutputBytes = spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES
-  return new Promise((resolve) => {
-    // Detached, so its own process group, so the kill below reaps grandchildren too. A `sh -c` wrapper
-    // that spawns a dev server is the normal case here, not the exotic one.
-    const child = spawn(spec.file, [...(spec.args ?? [])], {
-      cwd: spec.cwd,
-      env: brokerEnv(spec),
-      stdio: [spec.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
-      detached: true,
-    })
-    if (spec.priority === 'background') lowerPriority(child.pid, 'background')
-
-    let truncated = false
-    let timedOut = false
-    let aborted = false
-    let settled = false
-    let escalation: NodeJS.Timeout | null = null
-
-    const signalGroup = (signal: NodeJS.Signals): void => {
-      try {
-        // A negative pid is the whole group. Falls back to the direct child if the group is already gone
-        // (ESRCH) or the platform refuses.
-        if (child.pid) process.kill(-child.pid, signal)
-        else child.kill(signal)
-      } catch {
-        try {
-          child.kill(signal)
-        } catch {
-          // Already dead. Nothing to do.
-        }
-      }
-    }
-
-    const killTree = (): void => {
-      signalGroup('SIGTERM')
-      escalation ??= setTimeout(() => signalGroup('SIGKILL'), spec.killGraceMs ?? KILL_GRACE_MS)
-      escalation.unref?.()
-    }
-
-    const timer = setTimeout(() => {
-      timedOut = true
-      killTree()
-    }, spec.timeoutMs ?? DEFAULT_TIMEOUT_MS)
-
-    const abort = (): void => {
-      aborted = true
-      killTree()
-    }
-    if (spec.signal?.aborted) abort()
-    else spec.signal?.addEventListener('abort', abort, { once: true })
-
-    // Bytes first, decode once at the end.
-    //
-    // Decoding each chunk with `chunk.toString()` corrupts any multi-byte character that straddles a pipe
-    // chunk boundary: a 64 KiB read can split a 3-byte character in half and each half decodes to U+FFFD.
-    // Preserve partial sequences across chunks with a StringDecoder before exposing text to callers.
-    //
-    // Accumulating Buffers also makes the cap exact. Slicing a decoded string to a byte length cuts
-    // mid-character, so the result could exceed maxOutputBytes and end in U+FFFD; slicing the byte stream
-    // cannot overshoot.
-    const buffers: { out: Buffer[]; err: Buffer[] } = { out: [], err: [] }
-    const sizes = { out: 0, err: 0 }
-    const capture = (which: 'out' | 'err', chunk: Buffer): void => {
-      const remaining = maxOutputBytes - sizes[which]
-      if (remaining <= 0) {
-        truncated = true
-        return
-      }
-      if (chunk.byteLength > remaining) {
-        truncated = true
-        buffers[which].push(chunk.subarray(0, remaining))
-        sizes[which] = maxOutputBytes
-        return
-      }
-      buffers[which].push(chunk)
-      sizes[which] += chunk.byteLength
-    }
-    // One decoder per stream for the live callbacks, separate from the one the capture uses at the end:
-    // a partial multi-byte sequence has to carry across chunks here too.
-    const live = { out: new StringDecoder('utf8'), err: new StringDecoder('utf8') }
-    const forward = (which: 'out' | 'err', chunk: Buffer): void => {
-      const sink = which === 'out' ? spec.onStdout : spec.onStderr
-      if (!sink) return
-      const text = live[which].write(chunk)
-      if (text) sink(text)
-    }
-    child.stdout?.on('data', (chunk: Buffer) => {
-      capture('out', chunk)
-      forward('out', chunk)
-    })
-    child.stderr?.on('data', (chunk: Buffer) => {
-      capture('err', chunk)
-      forward('err', chunk)
-    })
-
-    if (spec.stdin !== undefined && child.stdin) {
-      child.stdin.on('error', () => {
-        // A process that exits without reading stdin gives EPIPE. Its exit code is the real answer.
-      })
-      child.stdin.end(spec.stdin)
-    }
-
-    const settle = (result: Omit<ProcResult, 'stdout' | 'stderr' | 'timedOut' | 'aborted' | 'truncated'>): void => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      // The SIGKILL escalation is not cleared here. The direct child exiting is exactly the case where a
-      // group member that ignored SIGTERM is still alive: its parent is gone, the pipes closed, 'close'
-      // fired, and clearing the timer at that moment would leave the survivor running forever, as a
-      // grandchild that traps TERM shows. The timer is unref'd, so letting it run costs nothing and cannot
-      // hold the process open.
-      spec.signal?.removeEventListener('abort', abort)
-      // Events rather than attributes on the histogram: both are rare, both are worth seeing one at
-      // a time, and neither belongs in a distribution.
-      if (timedOut)
-        emitEvent('core', 'proc.timeout', {
-          seam: 'proc.spawn',
-          file: label,
-          'timeout.ms': spec.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-        })
-      if (truncated)
-        emitEvent('core', 'proc.truncated', { seam: 'proc.spawn', file: label, 'max.bytes': maxOutputBytes })
-      resolve({
-        ...result,
-        stdout: decode(buffers.out, spec.stdoutEncoding),
-        stderr: decode(buffers.err),
-        timedOut,
-        aborted,
-        truncated,
-      })
-    }
-
-    child.on('error', (error: NodeJS.ErrnoException) => {
-      settle({ code: null, signal: null, spawnError: error.code ?? error.message })
-    })
-    child.on('close', (code, signal) => {
-      settle({ code, signal, spawnError: null })
-    })
-  })
-}
-
-// Decode accumulated chunks as one stream. StringDecoder carries a partial multi-byte sequence across
-// chunk boundaries, which `chunk.toString()` does not, and `.end()` is deliberately not
-// called, so a sequence left incomplete by the output cap is dropped rather than flushed as U+FFFD.
-// Dropping it is what keeps the result both valid UTF-8 and within maxOutputBytes.
-function decode(chunks: readonly Buffer[], encoding: 'utf8' | 'latin1' = 'utf8'): string {
-  const decoder = new StringDecoder(encoding)
-  let out = ''
-  for (const chunk of chunks) out += decoder.write(chunk)
-  return out
+  const plain: SpawnSpec = {
+    file: spec.file,
+    args: [...(spec.args ?? [])],
+    cwd: spec.cwd,
+    env: brokerEnv(spec),
+    timeoutMs,
+    maxOutputBytes,
+    killGraceMs: spec.killGraceMs ?? KILL_GRACE_MS,
+    stdin: spec.stdin,
+    stdoutEncoding: spec.stdoutEncoding,
+  }
+  const hooks: SpawnHooks = {
+    signal: spec.signal,
+    onStdout: spec.onStdout,
+    onStderr: spec.onStderr,
+    onPid: spec.priority === 'background' ? (pid) => lowerPriority(pid, 'background') : undefined,
+  }
+  offThread ??= (process.env.ACORN_SPAWN_INLINE ? Promise.reject() : import('./procWorkerClient')).then(
+    (client) => client.spawnInWorker,
+    () => null,
+  )
+  // Both halves load on the first spawn, so a boot doesn't pay for either.
+  const result = await ((await offThread)?.(plain, hooks) ?? (await import('./procSpawn')).spawnCaptured(plain, hooks))
+  // Events rather than attributes on the histogram: both are rare, both are worth seeing one at a
+  // time, and neither belongs in a distribution.
+  if (result.timedOut) emitEvent('core', 'proc.timeout', { seam: 'proc.spawn', file: label, 'timeout.ms': timeoutMs })
+  if (result.truncated)
+    emitEvent('core', 'proc.truncated', { seam: 'proc.spawn', file: label, 'max.bytes': maxOutputBytes })
+  return result
 }
 
 export class ProcessError extends Error {

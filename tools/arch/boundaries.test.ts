@@ -474,7 +474,7 @@ describe('architecture boundaries', () => {
     // configuration controls.
     const CHILD_PROCESS_OK = new Set([
       // Core, and the broker itself.
-      'packages/node-core/src/server/core/proc.ts', // IS the broker
+      'packages/node-core/src/server/core/procSpawn.ts', // the broker's spawn, shared with its worker thread
       'packages/node-core/src/server/storage/archive.ts', // bounded git archive
       'packages/node-core/src/server/headless.ts', // one-shot agent run, streams stdout as it goes
       'packages/node-core/src/server/mcpRegister.ts', // registers the MCP server with a CLI
@@ -509,7 +509,7 @@ describe('architecture boundaries', () => {
       ),
     ].sort()
     // Anti-vacuity: the broker itself must always be in the result, or the matcher has stopped matching.
-    expect(importers).toContain('packages/node-core/src/server/core/proc.ts')
+    expect(importers).toContain('packages/node-core/src/server/core/procSpawn.ts')
     expect(importers.filter((f) => !CHILD_PROCESS_OK.has(f))).toEqual([])
   })
 

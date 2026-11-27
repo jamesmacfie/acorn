@@ -48,6 +48,14 @@ Short-lived work goes through the process broker, `packages/node-core/src/server
 uses explicit working directories, environment allowlists, process-group termination, bounded
 output, and production timeouts ([child environments](./credentials.md#child-environments)).
 
+The broker starts each child on one worker thread, `core/procWorker.ts`, not on the Node's main thread.
+Starting a process blocks the thread that asks until the child is running, and on a machine short of
+memory that held up every request behind a Git or Docker poll. The broker still chooses the environment,
+records telemetry, and lowers priority on the main thread. The worker only spawns, captures, and kills.
+A build with no worker file, or a worker that stopped, spawns on the main thread as before, and so does
+a Node started with `ACORN_SPAWN_INLINE=1`. A command a stopped worker hadn't started yet runs on the
+main thread. One it had started keeps running, and its caller is told the command could not be followed.
+
 A caller that spawns work nobody is waiting on passes `priority: 'background'` to `runProcess` or to
 a Git call. The child runs at nice 10, below an agent's 5. The default, `'interactive'`, keeps the
 Node's priority, so a read a person waits for isn't slowed. The setup and teardown scripts (when
