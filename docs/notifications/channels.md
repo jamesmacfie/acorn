@@ -22,8 +22,12 @@ and a gain envelope. No audio file ships, so a test can assert a chime without a
 `attention` rises a fourth, E5 to A5, for `blocked` and `error`. `done` falls the same fourth, for
 `finished`. Both end within 320 ms at a gain of 0.1 to 0.12, so a burst of edges sounds like separate
 chimes, not a chord. There are two tones because `blocked` and `error` both mean "come here", and the
-title already tells them apart. `initSoundNotices` registers the sink and resumes a suspended audio
-context on the first click or key press.
+title already tells them apart. `initSoundNotices` registers the sink. When the autoplay policy holds
+a chime's audio context suspended, the first click or key press starts it.
+
+The audio context runs only for a chime. One second after it starts, the module suspends it again,
+because a running context keeps an audio thread and the output device open, and an open output device
+stops an idle Mac from sleeping.
 
 ### System notification and badge
 

@@ -100,6 +100,21 @@ describe('the sink', () => {
     expect(audio.played.map((n) => n.frequencyHz)).toEqual(CHIMES.done.map((n) => n.frequencyHz))
   })
 
+  it('runs the context for a chime and suspends it again', async () => {
+    vi.useFakeTimers()
+    Object.assign(audio, {
+      state: 'suspended',
+      resume: async () => void (audio.state = 'running'),
+      suspend: async () => void (audio.state = 'suspended'),
+    })
+    soundSink(notice('agent-needs-input'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(audio.state).toBe('running')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(audio.state).toBe('suspended')
+    vi.useRealTimers()
+  })
+
   it('is silent when the sound setting is off', () => {
     settings.sound = false
     soundSink(notice('agent-needs-input'))
