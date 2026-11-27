@@ -80,27 +80,33 @@ export function Rows<T extends ReorderableItem>(props: {
   // the host's store keyed by `item.key`, but the DOM does not, and neither does a text selection or
   // an open menu inside a row. Held only while every field matches: an item whose `label` or
   // `disabled` changed is a different row and must redraw.
+  //
+  // And the same array back when every row is held in the same order, because each row's position
+  // reads this list: a new array wakes every row in it, as a frame about another session would.
   const cache = new Map<string, T>()
-  const items = createMemo<readonly T[]>(() =>
-    measureWork(
-      'rows.reconcile',
-      () => {
-        const present = new Set<string>()
-        const next = props.items.map((item: T) => {
-          present.add(item.key)
-          const held = cache.get(item.key)
-          const same =
-            held &&
-            Object.keys(item).length === Object.keys(held).length &&
-            Object.entries(item).every(([field, value]) => (held as Record<string, unknown>)[field] === value)
-          if (!same) cache.set(item.key, item)
-          return same ? held! : item
-        })
-        for (const key of cache.keys()) if (!present.has(key)) cache.delete(key)
-        return next
-      },
-      { items: props.items.length },
-    ),
+  const items = createMemo<readonly T[]>(
+    () =>
+      measureWork(
+        'rows.reconcile',
+        () => {
+          const present = new Set<string>()
+          const next = props.items.map((item: T) => {
+            present.add(item.key)
+            const held = cache.get(item.key)
+            const same =
+              held &&
+              Object.keys(item).length === Object.keys(held).length &&
+              Object.entries(item).every(([field, value]) => (held as Record<string, unknown>)[field] === value)
+            if (!same) cache.set(item.key, item)
+            return same ? held! : item
+          })
+          for (const key of cache.keys()) if (!present.has(key)) cache.delete(key)
+          return next
+        },
+        { items: props.items.length },
+      ),
+    [],
+    { equals: (previous, next) => previous.length === next.length && previous.every((item, at) => item === next[at]) },
   )
 
   let list: HTMLDivElement | undefined

@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +18,18 @@ import {
 } from './managedSelection'
 import AgentTaskSidebar from './AgentTaskSidebar'
 import { managedAgentStore } from './managedStore'
+
+// The instants the rows' tooltips formatted, so a case can tell which rows woke.
+const formatted = vi.hoisted(() => [] as number[])
+vi.mock('./eventTime', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./eventTime')>()
+  return {
+    eventTime: (at: number, locale?: string, timeZone?: string) => {
+      formatted.push(at)
+      return real.eventTime(at, locale, timeZone)
+    },
+  }
+})
 
 const taskId = 'task-sidebar'
 const session = (id: string, over: Partial<AgentSession> = {}): AgentSession => ({
@@ -368,5 +381,32 @@ describe('an empty list on a phone', () => {
     expect(button?.textContent).toBe('New Claude Code session')
     button!.click()
     expect(createSession).toHaveBeenCalledWith(choice)
+  })
+})
+
+describe('a roster change for one session', () => {
+  it('wakes that session’s row and leaves the others asleep', () => {
+    const [sessions, setSessions] = createSignal([
+      session('first', { createdAt: 3 }),
+      session('second', { createdAt: 2 }),
+      session('third', { createdAt: 1 }),
+    ])
+    const model = {
+      taskSessions: sessions,
+      providers: () => [],
+      sessionRoster: () => agentSessionRoster(sessions(), {}),
+      selectedSessionId: () => null,
+      sessionsLoaded: Promise.resolve([]),
+      sessionAction: vi.fn(),
+    } as unknown as AgentPaneModel
+    host = document.createElement('div')
+    document.body.append(host)
+    dispose = render(() => <AgentTaskSidebar task={{ id: taskId } as never} model={model} />, host)
+    formatted.length = 0
+
+    setSessions(([first, second, third]) => [first, { ...second, updatedAt: 99 }, third])
+
+    expect(formatted.length).toBeGreaterThan(0)
+    expect(formatted.filter((at) => at !== 99)).toEqual([])
   })
 })

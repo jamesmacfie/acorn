@@ -37,7 +37,7 @@ import { restsWithBackgroundWork } from './taskBackgroundCommands'
 import { attentionMark } from './stateTone'
 import { subagentSummary } from './subagentDisplay'
 import { canStopAgent } from './agentActivity'
-import { agentSessionRoster, delegationSummary } from './sessionRoster'
+import { agentSessionRoster, delegationSummary, sameRosterRow } from './sessionRoster'
 import {
   compareSessions,
   compareSubagents,
@@ -342,7 +342,8 @@ export default function AgentTaskSidebar(props: { task: Task; model: AgentPaneMo
       onActivate={openRow}
     >
       {(item, itemProps, selected) => {
-        const found = () => sessionOf(item.key)
+        // A memo, so a frame for another session leaves this row asleep: its tooltip formats a date.
+        const found = createMemo(() => sessionOf(item.key), null, { equals: sameRosterRow })
         const session = () => found()?.session
         const subagent = () => {
           const entry = found()

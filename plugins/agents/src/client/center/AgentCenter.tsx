@@ -171,43 +171,63 @@ export default function AgentCenter() {
 
   const taskById = createMemo(() => new Map(workspaceTasks().map((task) => [task.id, task])))
 
+  // The row from the last build where nothing on it changed. A session frame rebuilds the list, and a
+  // new object for every row would redraw every row for a change to one.
+  const heldRows = new Map<string, AgentRow>()
+  const keepUnchanged = (next: AgentRow[]): AgentRow[] => {
+    const present = new Set<string>()
+    const kept = next.map((row) => {
+      const key = `${row.nodeId}:${row.session.id}`
+      present.add(key)
+      const held = heldRows.get(key)
+      if (held && held.session === row.session && held.task === row.task && held.nodeLabel === row.nodeLabel)
+        return held
+      heldRows.set(key, row)
+      return row
+    })
+    for (const key of heldRows.keys()) if (!present.has(key)) heldRows.delete(key)
+    return kept
+  }
+
   // Rows, in whichever scope is selected. Both branches produce the same shape, so the filters, counts,
   // sort, and open below are written once.
   const rows = createMemo<AgentRow[]>(() =>
-    agentTelemetry.measure('agents.center.rows', () => {
-      if (fleetScope()) {
-        // Per node, because a task id is only meaningful on its own node
-        // (docs/architecture/fleet.md § Fan-out and partial results: two nodes may hold the same UUID). A
-        // single flat map would resolve one node's task title against another node's session.
-        const tasksByNode = new Map(
-          fleetTasks().rows.map((row) => [row.nodeId, new Map(row.data.map((task) => [task.id, task]))]),
-        )
-        return fleetSessions().rows.flatMap((row) =>
-          row.data.map((session) => ({
-            session,
-            nodeId: row.nodeId,
-            nodeLabel: row.node.label,
-            task: tasksByNode.get(row.nodeId)?.get(session.taskId),
-          })),
-        )
-      }
-      void workspaceSessions()
-      const sessions =
-        stateFilter() === 'archived'
-          ? (archived() ?? [])
-          : query().trim()
-            ? (searchResults() ?? [])
-            : managedAgentStore
-                .sessions()
-                .filter((session) => !session.archivedAt && workspaceTaskIds().has(session.taskId))
-      const active = activeNodeId() ?? ''
-      return sessions.map((session) => ({
-        session,
-        nodeId: active,
-        nodeLabel: '',
-        task: taskById().get(session.taskId),
-      }))
-    }),
+    keepUnchanged(
+      agentTelemetry.measure('agents.center.rows', () => {
+        if (fleetScope()) {
+          // Per node, because a task id is only meaningful on its own node
+          // (docs/architecture/fleet.md § Fan-out and partial results: two nodes may hold the same UUID). A
+          // single flat map would resolve one node's task title against another node's session.
+          const tasksByNode = new Map(
+            fleetTasks().rows.map((row) => [row.nodeId, new Map(row.data.map((task) => [task.id, task]))]),
+          )
+          return fleetSessions().rows.flatMap((row) =>
+            row.data.map((session) => ({
+              session,
+              nodeId: row.nodeId,
+              nodeLabel: row.node.label,
+              task: tasksByNode.get(row.nodeId)?.get(session.taskId),
+            })),
+          )
+        }
+        void workspaceSessions()
+        const sessions =
+          stateFilter() === 'archived'
+            ? (archived() ?? [])
+            : query().trim()
+              ? (searchResults() ?? [])
+              : managedAgentStore
+                  .sessions()
+                  .filter((session) => !session.archivedAt && workspaceTaskIds().has(session.taskId))
+        const active = activeNodeId() ?? ''
+        return sessions.map((session) => ({
+          session,
+          nodeId: active,
+          nodeLabel: '',
+          task: taskById().get(session.taskId),
+        }))
+      }),
+    ),
   )
 
   const sourceSessions = createMemo(() => rows().map((row) => row.session))

@@ -19,6 +19,15 @@ export type AgentSessionRosterRow =
       subagent: AgentSubagent
     }
 
+/** Whether two builds of a row hold the same values. The roster is rebuilt whole when any session in it
+ *  changes, so a reader of one row compares with this to wake only when its own row changed. */
+export const sameRosterRow = (left: AgentSessionRosterRow | null, right: AgentSessionRosterRow | null): boolean =>
+  left === right ||
+  (!!left &&
+    !!right &&
+    Object.keys(left).length === Object.keys(right).length &&
+    Object.entries(left).every(([field, value]) => (right as Record<string, unknown>)[field] === value))
+
 /**
  * Build the single flat collection Rows needs while retaining both kinds of hierarchy.
  *

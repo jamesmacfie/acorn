@@ -51,6 +51,24 @@ describe('Rows reconciles by key', () => {
     expect(after[1]).toBe(before[1])
   })
 
+  // Each row's position reads the list, so a new array of the same rows would wake every row in it.
+  it('wakes no row when the list is rebuilt with the same rows in the same order', () => {
+    const [build, setBuild] = createSignal(0)
+    const tip = vi.fn((key: string) => key)
+    mount(() => (
+      <Rows id="rows-test-same-list" items={['a', 'b'].map((key) => ({ key, label: key, build: build() * 0 }))}>
+        {(item, itemProps) => (
+          <Row item={itemProps} tip={tip(item.key)}>
+            {item.label}
+          </Row>
+        )}
+      </Rows>
+    ))
+    tip.mockClear()
+    setBuild(1)
+    expect(tip).not.toHaveBeenCalled()
+  })
+
   it('redraws a row whose own fields changed', () => {
     const [label, setLabel] = createSignal('first')
     mount(() => (
