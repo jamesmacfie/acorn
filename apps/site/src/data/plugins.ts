@@ -68,15 +68,6 @@ export const PLUGINS = {
     worksInNote: 'It has no pane. Agents use it on the Node.',
     docs: '/docs/built-in-plugins/agent-browser/',
   },
-  'agent-cost': {
-    name: 'Agent cost',
-    sentence: 'Shows what an agent session would cost at API prices, beside its title.',
-    icon: 'coins',
-    ships: 'package',
-    worksIn: both,
-    docs: '/docs/built-in-plugins/agent-cost/',
-    reasons: {},
-  },
   context: {
     name: 'Context',
     sentence: 'The Context pane, where you choose what a task tells its agents and see how big it is.',
@@ -240,6 +231,12 @@ export const PLUGINS = {
       'events:head:changed': 'Marks a guide out of date when the task gets a new commit.',
       'events:plugin:review-guide:changed':
         'Redraws the pane, and its notes in the Diff tab, when a guide starts, finishes, or goes out of date.',
+      'events:plugin:github:pr-synced':
+        "Brings the guide's notes back to the Diff tab after a push to the pull request.",
+      'events:plugin:gitlab:pr-synced':
+        "Brings the guide's notes back to the Diff tab after a push to the merge request.",
+      'events:plugin:bitbucket:pr-synced':
+        "Brings the guide's notes back to the Diff tab after a push to the pull request.",
       'node.core:tasks': "Reads the task's pull request and finds its worktree.",
       'node.core:git': "Reads the change from the task's worktree with git.",
       'node.core:prefs': 'Remembers the harness you picked.',

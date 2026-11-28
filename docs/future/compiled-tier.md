@@ -8,7 +8,7 @@ A move needs a concrete benefit, such as independent releases or a caller that n
 
 ## Starting point
 
-The loaded source packages are agent-cost, database, http, linear, model-providers, nodes-file,
+The loaded source packages are database, http, linear, model-providers, nodes-file,
 rollbar, and sentry-telemetry. nodes-file is not bundled. The other compiled registrations are in
 `apps/node/src/composition/plugins.ts` and `apps/desktop/src/client/plugins.ts`.
 

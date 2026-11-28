@@ -4,15 +4,14 @@ description: How much of each plan your agents have used, and what a session wou
 sources:
   - docs/managed-agents/providers.md
   - docs/managed-agents/accounts.md
-  - plugins/agent-cost/README.md
-  - plugins/agent-cost/acorn-plugin.config.mjs
+  - plugins/agents/src/client/sessions/sessionHeaderContext.ts
   - plugins/agents/src/client/usage/AgentUsageIndicator.tsx
 checked: '257c17b7e'
 ---
 
-This page covers the two numbers acorn shows about agent spend: how much of your Claude Code or Codex
-plan is left, and an estimate of what a session would cost at API prices. Read it to know what each
-number measures and where it can be wrong.
+This page covers agent spend: how much of your Claude Code or Codex plan is left, and what a cost
+plugin gets to estimate what a session would cost at API prices. Read it to know what each number
+measures and where it can be wrong.
 
 ## Plan usage
 
@@ -38,16 +37,9 @@ When a session runs out of plan usage, acorn can wait for the reset and carry on
 
 ## Session cost
 
-The **Agent session cost** plugin, which acorn ships and turns on, adds a badge beside a session's
-title in its header. It shows the session's cost:
-
-- When the harness reports a cost in US dollars, the badge shows it.
-- Otherwise it estimates one from the tokens each turn used and the model's price, and marks it with
-  `≈`.
-- When the model has no known price, or the harness's counters go backwards, it shows nothing.
-
-On Codex, the badge's tip adds how much of the input was read from the prompt cache and how many
-tokens were written to it.
+acorn doesn't draw a session's cost itself. The Agent pane hands each turn's tokens, the model's price,
+and the finished turns of every session the session spawned to whatever plugin fills the space beside
+the session title. A cost plugin, such as the Cost explorer, turns those into a badge.
 
 The estimate is what the same tokens would cost on the provider's API. It isn't your bill: plan usage,
 credits, and negotiated prices can differ.
@@ -58,10 +50,6 @@ The prices come from **Settings** > **Agents** > **Limits and cost**, which list
 models with their input, output, cache write, and cache read prices per million tokens. Change a
 built-in price there, or add an exact model under **Other models**. Prices are kept on the Node.
 
-The plugin reads only what the Agent pane hands it: the provider, each turn's tokens, and the price. Its
-manifest asks for no permissions at all. Turn it off under **Settings** > **Plugins** > **Installed**
-to remove the badge.
-
 ## In the terminal
 
 The terminal client draws **Agent utilization** and the **Plan usage** panel in its Agent pane. Edit
@@ -69,9 +57,9 @@ prices on **Limits and cost**, which the terminal client draws too.
 
 ## Limits
 
-- The estimate covers the session's own thread. It leaves out subagents, tool fees, and premiums for
-  long context, service tier, or region.
+- The estimate leaves out tool fees, and premiums for long context, service tier, or region. A spawned
+  session's turn counts once it finishes.
 - One price covers a whole turn, so switching models within a turn isn't priced separately.
-- A Codex fork starts with its source's token count, so adding a fork's badge to its source's counts
+- A Codex fork starts with its source's token count, so adding a fork's cost to its source's counts
   the source's tokens twice.
 - acorn doesn't move a session to another account when one runs out.

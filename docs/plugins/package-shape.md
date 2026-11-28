@@ -37,8 +37,8 @@ The exports map has six kinds, and a plugin declares the ones it has:
 - `./testkit` for node-side test helpers.
 - `./testkit/client` for client-side test helpers.
 
-A plugin with none of them declares an empty map. `agent-cost` is the case: it draws a remote tree
-from a relative entry in its plugin config, so nothing outside the package resolves a subpath.
+A plugin with none of them declares an empty map, such as one that draws a remote tree from a
+relative entry in its plugin config, so nothing outside the package resolves a subpath.
 
 ## Contract and shared
 

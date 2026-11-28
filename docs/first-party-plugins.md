@@ -10,7 +10,7 @@ the shell's own realm, and is trusted like the rest of the app. Being in the bin
 What makes a plugin first-party is using something a loaded plugin can't be given.
 
 The compiled plugins are account, agents, browser, context, docker, editor, git, github, memory, notes,
-onboarding, preview, slack, terminal, and workflows. agent-cost, database, http, linear, model-providers,
+onboarding, preview, slack, terminal, and workflows. database, http, linear, model-providers,
 review-guide ([the review guide plugin](./first-party-plugins/review-guide.md)), rollbar, and
 sentry-telemetry ship as loaded packages, and nodes-file is a loaded package that isn't bundled. All of
 them live in `plugins/` as source.

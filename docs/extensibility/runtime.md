@@ -45,7 +45,7 @@ contract to the plugin API means adding it there, naming the methods, not the ob
 
 Moving Rollbar out of the binary created a category: plugins acorn ships, loaded instead of compiled.
 The app stages them as ordinary packages and seeds them into the data root, so a person notices
-nothing on upgrade. The bundled roster is agent-cost, database, http, linear, model-providers,
+nothing on upgrade. The bundled roster is database, http, linear, model-providers,
 rollbar, and sentry-telemetry ([distribution](../plugins/distribution.md)).
 
 This isn't a workaround. A bundled plugin runs on the same path a stranger's does: the same manifest,

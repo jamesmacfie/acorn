@@ -7,12 +7,6 @@ outside author should read them. It's part of [first-party plugins](../first-par
 
 Build any of these into a data root with `pnpm --filter @acorn/node build:plugin <id>`.
 
-**agent-cost** is the client-only loaded example. It has no node bundle and asks for no permissions.
-Its remote tree fills `agents:session-header`, receives the owner's usage data and configured model
-prices, and keeps calculation, fallback, and display inside its own package. Read it when a feature
-belongs inside another plugin's UI but should stay independently installable. Its README records the
-boundary that lets the folder move to another repository.
-
 **model-providers** is the smallest node-only loaded plugin. It registers connection providers and
 model adapters through `ctx.providers`, with no client half, tables, capabilities, or `secrets` grant,
 because core resolves the stored credential and hands the adapter a key. Its manifest has two egress

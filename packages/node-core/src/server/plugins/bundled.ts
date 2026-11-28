@@ -4,7 +4,13 @@ import { join, relative } from 'node:path'
 import { resolveInRoot } from '../core/fs'
 import { pluginDir, pluginInstallRoot, sweepDebris } from './installer'
 import { PLUGIN_API_MAJOR, readPluginManifestResult, speaksApiVersion, type PluginManifest } from './manifest'
-import { markBundledPluginInstalled, markPluginUserManaged, readBundledPluginState } from './bundledState'
+import {
+  appOwnedPluginIds,
+  forgetBundledPlugin,
+  markBundledPluginInstalled,
+  markPluginUserManaged,
+  readBundledPluginState,
+} from './bundledState'
 import { createLogger } from '../telemetry/logger'
 import {
   MAX_PLUGIN_FILE_BYTES,
@@ -23,6 +29,8 @@ export type BundledPluginReconcileResult = {
   updated: string[]
   preserved: string[]
   removed: string[]
+  /** App-owned packages the app stopped shipping, taken out of the data root. */
+  retired: string[]
   failures: Array<{ id: string; reason: string }>
 }
 
@@ -145,11 +153,13 @@ export function reconcileBundledPlugins(dataRoot: string, bundledRoot: string): 
     updated: [],
     preserved: [],
     removed: [],
+    retired: [],
     failures: [],
   }
   sweepDebris(dataRoot)
 
-  for (const id of bundledDirectories(bundledRoot)) {
+  const shipped = bundledDirectories(bundledRoot)
+  for (const id of shipped) {
     try {
       const source = join(bundledRoot, id)
       const manifest = packageManifest(source, id)
@@ -216,6 +226,28 @@ export function reconcileBundledPlugins(dataRoot: string, bundledRoot: string): 
       result.installed.push(id)
     } catch (error) {
       result.failures.push({ id, reason: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
+  // A package the app placed and no longer ships goes, while it's still the app's exact bytes, so a
+  // plugin dropped from the roster doesn't keep loading an old copy forever. A changed copy becomes the
+  // owner's. An empty roster gives nothing to compare against, so nothing is retired then.
+  if (shipped.length) {
+    for (const id of appOwnedPluginIds(dataRoot)) {
+      if (shipped.includes(id)) continue
+      try {
+        const target = pluginDir(dataRoot, id)
+        if (existsSync(target) && !matchesBundledFingerprint(dataRoot, id, target)) {
+          markPluginUserManaged(dataRoot, id)
+          result.preserved.push(id)
+          continue
+        }
+        rmSync(target, { recursive: true, force: true })
+        forgetBundledPlugin(dataRoot, id)
+        result.retired.push(id)
+      } catch (error) {
+        result.failures.push({ id, reason: error instanceof Error ? error.message : String(error) })
+      }
     }
   }
   return result

@@ -73,8 +73,8 @@ an editable session focuses its message field without scrolling. Streamed events
 
 After the title, the header hosts the `agents:session-header` remote `stack` point. Its props are a
 projection: task and session IDs, provider ID, per-turn usage and prices, and token and cost
-accounting modes. The bundled `agent-cost` plugin prices and formats those. Disabling it removes the
-badge. The pane sends a new payload only when usage changed, because every payload crosses to the
+accounting modes, plus the finished turns of every session spawned under this one. acorn ships no
+filler, so a cost badge comes from a plugin such as the Cost explorer. The pane sends a new payload only when usage changed, because every payload crosses to the
 plugin's worker ([remote trees](../plugins/remote-points.md#remote-points)).
 
 The pane shows the transcript, composer, queue, context, requests, artifacts, and roster. The first
