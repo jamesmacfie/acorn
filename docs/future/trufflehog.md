@@ -207,7 +207,9 @@ Goal: the same view across every project on the Node, on a schedule.
 - Check whether `trufflehog analyze` can run with no person typing. Add **What can this key reach?**
   only if it can.
 - A Node-wide view in `core:security` that counts open findings by project.
-- Recurring scans through `schedules`, which allows four. A new verified finding raises an alert.
+- Recurring scans through `schedules`, which allows four. A new verified finding raises an alert. Built
+  November 26, 2026: a nightly file scan of every listed project, with a bell notice per project that
+  gained a working key. Not yet run on a real schedule.
 - Scans of a GitHub organization, a Docker image, and an S3 bucket, with their tokens in the
   plugin's secrets.
 - Export to SARIF, CSV, or JSON.

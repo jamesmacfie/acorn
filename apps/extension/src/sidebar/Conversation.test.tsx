@@ -771,6 +771,40 @@ describe('conversation', () => {
     expect(transcript(subject.root)).toEqual(['YouRun the tests'])
   })
 
+  it('uploads a pasted or picked file at once, and sends it as an image or an attachment', async () => {
+    const subject = mount()
+    await openSession(subject)
+    const box = subject.root.querySelector<HTMLTextAreaElement>('textarea[name="message"]')!
+    const paste = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [new File(['png'], 'shot.png', { type: 'image/png' })] },
+    })
+    box.dispatchEvent(paste)
+    await settle()
+    const picker = subject.root.querySelector<HTMLInputElement>('input[type="file"]')!
+    Object.defineProperty(picker, 'files', { value: [new File(['# hi'], 'notes.md', { type: 'text/markdown' })] })
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+    await settle()
+
+    const uploads = subject.state.requests.filter((request) => request.op === 'attachment.upload')
+    expect(uploads.map((request) => [request.filename, request.mediaType])).toEqual([
+      ['shot.png', 'image/png'],
+      ['notes.md', 'text/markdown'],
+    ])
+    expect(
+      [...subject.root.querySelectorAll('[data-testid="capture"] strong')].map((chip) => chip.textContent),
+    ).toEqual(['File · shot.png', 'File · notes.md'])
+
+    send(subject.root)
+    await settle()
+    const submit = subject.state.requests.find((request) => request.op === 'turn.submit')!
+    expect(submit.input).toEqual([
+      { type: 'image', attachmentId: 'att-1', alt: 'shot.png' },
+      { type: 'attachment', attachmentId: 'att-2' },
+    ])
+    expect(subject.root.querySelectorAll('[data-testid="capture"]')).toHaveLength(0)
+  })
+
   it('sends to the conversation the message was written in, even after a switch', async () => {
     const subject = mount()
     await openSession(subject)

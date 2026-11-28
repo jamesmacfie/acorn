@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // The Changes model's side of a revision conflict (`conflicted` in the model): a segment asked for
 // against a digest the node no longer describes reads the document again, once, and the viewer draws
@@ -37,6 +37,8 @@ const api = vi.hoisted(() => ({
   modelBackends: vi.fn(async () => []),
   headCommit: vi.fn(async () => null),
   dependencies: vi.fn(),
+  stage: vi.fn(),
+  unstage: vi.fn(),
 }))
 vi.mock('./changesClient', () => ({ localGitApi: api }))
 
@@ -368,4 +370,77 @@ it('hands the commit commands to whichever task shows its Git pane', () => {
   expect(live.has('changes.commit')).toBe(true)
   setFirst(false)
   expect(live.size).toBe(0)
+})
+
+// A staging click draws its checkbox before the node answers, and the mark holds until the status read
+// after the click, so a poll that answers in between with the old index doesn't flip it back.
+describe('staging a row', () => {
+  const unstaged = { path: 'a.txt', status: 'modified', staged: false, additions: 1, deletions: 0, contentKey: 'k' }
+  const statusOf = (staged: boolean) => ({
+    branch: 'main',
+    upstream: null,
+    ahead: null,
+    behind: null,
+    operation: null,
+    changes: [{ ...unstaged, staged }],
+  })
+  const rowStaged = (model: ReturnType<typeof createChangesModel>) => model.groups().tracked[0]?.staged
+  const mount = async () => {
+    api.document.mockResolvedValue({ files: [] })
+    const model = createRoot((dispose) => {
+      disposers.push(dispose)
+      return createChangesModel(
+        { id: 't1', projectId: 'p1' } as never,
+        { shown: () => true, paneShown: () => true } as never,
+      )
+    })
+    await vi.waitFor(() => expect(model.loaded()).toBe(true))
+    return model
+  }
+
+  it('checks the row at once and keeps it checked through a stale poll', async () => {
+    api.status.mockResolvedValue(statusOf(false))
+    const model = await mount()
+    let answer!: (value: { ok: boolean }) => void
+    api.stage.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+
+    const done = model.stage(['a.txt'])
+    expect(rowStaged(model)).toBe(true)
+    // The staging areas stay as git reported them, so the diff column reads nothing new.
+    expect(model.groups().staged).toEqual([])
+    await model.refresh()
+    expect(rowStaged(model)).toBe(true)
+
+    api.status.mockResolvedValue(statusOf(true))
+    answer({ ok: true })
+    await done
+    expect(rowStaged(model)).toBe(true)
+    expect(model.groups().staged).toHaveLength(1)
+    expect(model.actionError()).toBe('')
+  })
+
+  it("puts the row back and shows git's reason when the node refuses", async () => {
+    api.status.mockResolvedValue(statusOf(false))
+    const model = await mount()
+    api.stage.mockResolvedValue({ ok: false, reason: 'index.lock exists' })
+
+    const done = model.stage(['a.txt'])
+    expect(rowStaged(model)).toBe(true)
+    await done
+    expect(rowStaged(model)).toBe(false)
+    expect(model.actionError()).toBe('index.lock exists')
+  })
+
+  it('puts the row back and shows the error when the request fails outright', async () => {
+    api.status.mockResolvedValue(statusOf(true))
+    const model = await mount()
+    api.unstage.mockRejectedValue(new Error('The node did not answer.'))
+
+    const done = model.unstage(['a.txt'])
+    expect(rowStaged(model)).toBe(false)
+    await done
+    expect(rowStaged(model)).toBe(true)
+    expect(model.actionError()).toBe('The node did not answer.')
+    expect(api.status).toHaveBeenCalledTimes(2)
+  })
 })

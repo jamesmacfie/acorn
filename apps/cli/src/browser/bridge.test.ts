@@ -1725,6 +1725,22 @@ describe('browser bridge handoffs', () => {
     })
     expect(node.state.createdTasks).toHaveLength(1)
   })
+
+  it('passes a request to skip the setup script on to the new task', async () => {
+    const { call, node } = await selected()
+    node.state.resolution = { items: [item()] }
+    await call({
+      op: 'handoff.create',
+      nodeId: 'node-a',
+      ...target,
+      identifier: 'acme/widget#12',
+      connectionId: 'conn-1',
+      projectId: 'p1',
+      skipSetup: true,
+      key: crypto.randomUUID(),
+    })
+    expect(node.state.createdTasks[0]?.body).toMatchObject({ projectId: 'p1', skipSetup: true })
+  })
 })
 
 describe('browser bridge panel cards', () => {

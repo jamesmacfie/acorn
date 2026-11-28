@@ -1,4 +1,4 @@
-import { createSignal, mergeProps } from 'solid-js'
+import { batch, createSignal, mergeProps } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LAYOUTS } from '.'
@@ -133,6 +133,18 @@ describe('every layout draws the regions it is given, in order', () => {
     expect(host.querySelector('[role="separator"]')?.getAttribute('aria-orientation')).toBe('horizontal')
   })
 
+  it('stack-split: ArrowUp moves the handle up, which grows the bottom region', () => {
+    mount('stack-split', { regions: { top: text('top'), bottom: text('bottom') } })
+    const handle = host.querySelector<HTMLElement>('[role="separator"]')!
+    const bottom = host.querySelector<HTMLElement>('.layout-region-bottom')!
+    const height = () => parseFloat(bottom.style.height)
+    const before = height()
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    expect(height()).toBeGreaterThan(before)
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(height()).toBe(before)
+  })
+
   it('wizard draws the indicator and the controls around the step', () => {
     mount('wizard', {
       regions: { step: text('step') },
@@ -252,6 +264,29 @@ describe('narrow', () => {
     press('Back')
     setSelection(null)
     expect(regionOrder()).toEqual(['list'])
+  })
+
+  it('list-detail stays on the list when the key changes with its scope, as a tab switch does', () => {
+    const [tab, setTab] = createSignal('history')
+    const picks: Record<string, string | null> = { history: null, stashes: 'stash-1' }
+    const [selection, setSelection] = createSignal<string | null>(null)
+    listDetail({
+      get selection() {
+        return selection()
+      },
+      get selectionScope() {
+        return tab()
+      },
+    })
+    const switchTo = (next: string) =>
+      batch(() => {
+        setTab(next)
+        setSelection(picks[next] ?? null)
+      })
+    switchTo('stashes')
+    expect(regionOrder()).toEqual(['list'])
+    setSelection('stash-2')
+    expect(regionOrder()).toEqual(['detail'])
   })
 
   it('list-detail keeps the list header and footer in the list, and the detail alone when the list is hidden', () => {

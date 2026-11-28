@@ -32,8 +32,6 @@ export type SplitDragOptions = {
   step?: number
   /** Double-click, if the surface has a reset (the pane row equalizes). */
   onReset?: () => void
-  /** Invert the keyboard direction, for a handle whose "grow" is up or left (the drawer). */
-  invert?: boolean
 }
 
 export function createSplitDrag(opts: SplitDragOptions): SplitDrag {
@@ -102,7 +100,8 @@ export function createSplitDrag(opts: SplitDragOptions): SplitDrag {
               : 0
     if (!delta) return
     event.preventDefault()
-    opts.onDelta(opts.invert ? -delta : delta)
+    // The same sign a drag reports, so a key moves the handle the way the pointer would.
+    opts.onDelta(delta)
     opts.onCommit?.()
   }
 

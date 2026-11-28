@@ -152,9 +152,13 @@ export const claudeHarness: HarnessLaunchSpec = {
     const hooks = Object.keys(hookSettings).length ? { hooks: hookSettings } : {}
     return {
       claudeCode: {
-        // The adapter drops the SDK's task messages unless a session asks for them. A background
-        // command's exit arrives only as `task_notification` (./claudeBackgroundCommands.ts).
-        emitRawSDKMessages: [{ type: 'system', subtype: 'task_notification' }],
+        // The adapter drops the SDK's raw messages unless a session asks for them. A background
+        // command's exit arrives only as `task_notification`, and the work Claude starts itself when
+        // one ends shows only in `session_state_changed` (./claudeBackgroundCommands.ts).
+        emitRawSDKMessages: [
+          { type: 'system', subtype: 'task_notification' },
+          { type: 'system', subtype: 'session_state_changed' },
+        ],
         options: {
           settings: {
             // Claude Code otherwise waits out a usage limit and continues inside its own process. Off,

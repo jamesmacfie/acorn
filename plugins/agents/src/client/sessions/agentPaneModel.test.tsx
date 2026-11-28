@@ -67,6 +67,7 @@ vi.mock('./managedClient', () => ({
     btw: (id: string, options?: Record<string, string>) => btw(id, options),
     enqueue: (id: string, body: unknown) => enqueue(id, body),
     snapshot: () => snapshot(),
+    events: async () => ({ events: [] }),
     providers: (force?: boolean) => providers(force),
     sessions: () => sessions(),
     patch: (id: string, body: { lastReadSeq: number }) => patch(id, body),
@@ -443,6 +444,51 @@ describe('a side question', () => {
       .run()
     await vi.waitFor(() => expect(model.selectedSessionId()).toBe('side'))
     expect(model.sideSession()).toBeUndefined()
+    dispose()
+  })
+})
+
+// A rename shows on the row before the node answers, and a refusal puts the old title back.
+describe('renaming a session', () => {
+  const renaming = () => {
+    managedAgentStore.upsertSession(session)
+    const { model, dispose } = createRoot((dispose) => ({
+      model: withQueryClient(() => createAgentPaneModel({ id: 't1' } as never, { shown: () => false })),
+      dispose,
+    }))
+    model.sessionAction(session, 'rename')
+    model.setRenameText('Renamed')
+    return { model, dispose }
+  }
+  const title = () => managedAgentStore.sessions().find((row) => row.id === 's1')?.title
+
+  it('shows the new title at once and keeps the one the node answers', async () => {
+    const renamed = { ...session, title: 'Renamed', updatedAt: 2 }
+    let answer!: (value: AgentSession) => void
+    patch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)) as never)
+    snapshot.mockImplementation(async () => ({ session: renamed, turns: [], events: [], requests: [] }))
+    const { model, dispose } = renaming()
+
+    const done = model.rename()
+    expect(title()).toBe('Renamed')
+    answer(renamed)
+    await done
+    expect(title()).toBe('Renamed')
+    expect(model.error()).toBe('')
+    dispose()
+  })
+
+  it("puts the old title back and shows the node's error when it refuses", async () => {
+    patch.mockImplementationOnce(async () => {
+      throw new Error('Session titles are at most 200 characters.')
+    })
+    const { model, dispose } = renaming()
+
+    const done = model.rename()
+    expect(title()).toBe('Renamed')
+    await done
+    expect(title()).toBe('s1')
+    expect(model.error()).toBe('Session titles are at most 200 characters.')
     dispose()
   })
 })

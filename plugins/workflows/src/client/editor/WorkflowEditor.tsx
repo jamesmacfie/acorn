@@ -573,13 +573,11 @@ export default function WorkflowEditor(props: { projectId: string; item?: string
         {/* A review prepared earlier, or one dismissed without deciding. It stays on the node until it is
           published or discarded, so the reader is told it is there rather than finding it by accident. */}
         <Show when={!review() && (pendingPublication() || pendingFiles())}>
-          <Alert title="Publishing isn't finished">
-            <Inline gap="inline" wrap>
-              <Text>
-                {pendingPublication()
-                  ? 'Review it to finish or discard it.'
-                  : 'Review the export to finish or discard it.'}
-              </Text>
+          <Alert
+            tone="warn"
+            variant="banner"
+            title="Publishing isn't finished"
+            actions={
               <Button
                 size="sm"
                 opens="dialog"
@@ -587,7 +585,11 @@ export default function WorkflowEditor(props: { projectId: string; item?: string
               >
                 Review
               </Button>
-            </Inline>
+            }
+          >
+            {pendingPublication()
+              ? 'Review it to finish or discard it.'
+              : 'Review the export to finish or discard it.'}
           </Alert>
         </Show>
         <Show when={review() === 'publication' && pendingPublication()}>

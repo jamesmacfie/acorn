@@ -1,8 +1,24 @@
 // @vitest-environment node
+import { createRoot } from 'solid-js'
 import { describe, expect, it, vi } from 'vitest'
 import { attentionRegistry, type AttentionItem } from '../../host/registries/rail/attention'
 import { evictScope } from '../../host/registries/shell/scopeEviction'
-import { acknowledgeAttention, attentionIsAcknowledged, markAttentionSeen } from './attentionInbox'
+import {
+  acknowledgeAttention,
+  attentionIsAcknowledged,
+  createAttentionInbox,
+  markAttentionSeen,
+} from './attentionInbox'
+import { observeAttention } from './deliver'
+
+// A resource can't run under Solid's server build, so the fan-out is a stub that records each refetch.
+const refetched = vi.hoisted((): unknown[] => [])
+vi.mock('../../infra/node/fanout', () => ({
+  createFleetQuery: (key: () => readonly unknown[]) => [
+    () => ({ rows: [], unavailable: [] }),
+    { refetch: () => refetched.push(key()[1]) },
+  ],
+}))
 
 const item = (over: Partial<AttentionItem>): AttentionItem => ({
   id: 'agents.sessions:s1',
@@ -74,5 +90,31 @@ describe('mark all read', () => {
       ['n2', [other]],
     ])
     registration.dispose()
+  })
+})
+
+describe('a session changing state', () => {
+  it('asks every source again, apart from one that refreshes itself', () => {
+    const follows = attentionRegistry.register({ id: 'follows', order: 1, fetch: async () => [] })
+    const own = attentionRegistry.register({ id: 'own', order: 2, fetch: async () => [], refreshesItself: true })
+    createRoot((dispose) => {
+      createAttentionInbox()
+      observeAttention([
+        {
+          nodeId: 'n1',
+          sourceId: 'agents',
+          sessionId: 's9',
+          taskId: 't1',
+          title: 'claude',
+          state: 'working',
+          notifyOnFinish: true,
+          target: { kind: 'managed-agent', resourceId: 's9' },
+        },
+      ])
+      dispose()
+    })
+    expect(refetched).toEqual(['follows'])
+    follows.dispose()
+    own.dispose()
   })
 })

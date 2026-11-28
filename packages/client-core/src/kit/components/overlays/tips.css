@@ -33,6 +33,8 @@
   /* Rail labels are short, but a tip may now carry a filesystem path: one unbroken token that would
      otherwise run straight out of the bubble. */
   overflow-wrap: anywhere;
+  /* A tip may be several lines, such as a cost split per session. */
+  white-space: pre-line;
 }
 .rail-tip-sub {
   font-size: var(--fs-xs);

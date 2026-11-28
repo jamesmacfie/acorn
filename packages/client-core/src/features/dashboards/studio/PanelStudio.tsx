@@ -58,7 +58,7 @@ import { Menu } from '../../../kit/components/overlays/Menu'
 import { Modal } from '../../../kit/components/overlays/Modal'
 import { createDismissable } from '../../../kit/lib/controls/dismissable'
 import { restoreFocusOnCleanup } from '../../../kit/keys/trap'
-import { dashboardClient } from '../dashboardClient'
+import { dashboardClient, dashboardRevisionOptions } from '../dashboardClient'
 import { dashboardRecoveryStore } from '../dashboardRecovery'
 import { LabeledSelect, TitleField } from '../fields'
 import type { Rect } from '../layout'
@@ -332,10 +332,8 @@ export default function PanelStudio(props: {
 
   // ── Published revision ───────────────────────────────────────────────────────────────────────
   const published = createQuery(() => ({
-    queryKey: ['dashboard-revision', nodeId, scope.workspaceId, store.draft()?.id],
-    queryFn: ({ signal }: { signal: AbortSignal }) => client.published(store.draft()!.id, undefined, signal),
+    ...dashboardRevisionOptions(nodeId, scope.workspaceId, store.draft()?.id),
     enabled: store.draft()?.publishedRevision != null,
-    staleTime: 30_000,
   }))
   const publishedPlan = (): PanelPlan | undefined =>
     store.draft()?.publishedRevision != null && published.data ? copy(published.data.content) : undefined

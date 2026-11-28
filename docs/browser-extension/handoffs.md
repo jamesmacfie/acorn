@@ -89,9 +89,10 @@ resolves the page through `handoff.resolve` and draws the item in the kit's `Car
 2. An item a task already holds shows that task as This page's task row, which opens it.
 3. Otherwise, the project: its name, or a **Project** picker under **Tracks this issue** when several
    track the item. They're the plugin's, plus any whose [site associations](./project-sites.md#handoffs)
-   cover the page, unless the item carries a pull number. **Create task** creates the linked task
-   with `handoff.create` and opens it on **Agents**. **Run workflow** picks one of the project's
-   workflows.
+   cover the page, unless the item carries a pull number. **Skip setup script** makes the new task
+   without running the project's setup script, for either button. **Create task** creates the
+   linked task with `handoff.create` and opens it on **Agents**. **Run workflow** picks one of the
+   project's workflows.
 
 A chosen workflow adds a **Workflow** picker, a field per input with a red asterisk when required
 and its description as the placeholder, filled from the item, then **Start run** and **Cancel**.
@@ -140,7 +141,7 @@ client-core's `buildLink` for the panel and the task chip, and holds the table o
 | --- | --- | --- |
 | `handoffs.list` | `nodeId` | `{ nodeId, handoffs, panels, icons }`: each handoff `{ pluginId, id, label, match, anchors }`, each [plugin panel](./plugin-panels.md) `{ pluginId, label, glyph, pane }`, and the logo `{ pluginId, d, color }` of each plugin that declares either and has an `icon` |
 | `handoff.resolve` | `nodeId`, `pluginId`, `handoffId`, `url` | `{ nodeId, url, items }` |
-| `handoff.create` | `nodeId`, `pluginId`, `handoffId`, `url`, `identifier`, `connectionId`, `projectId`, `key` | `{ nodeId, task, created }` |
+| `handoff.create` | `nodeId`, `pluginId`, `handoffId`, `url`, `identifier`, `connectionId`, `projectId`, optional `skipSetup`, `key` | `{ nodeId, task, created }` |
 
 Each item is `{ identifier, url, title, connection, projects, linkedTasks, context }`, with
 `projects` as `{ id, name }` and `linkedTasks` as `{ id, title, projectId }`. The task seed stays in
@@ -152,8 +153,9 @@ again, finds the handoff by plugin and ID, checks its route is inside that plugi
 matches the address against the handoff's own patterns before it sends anything. It reads at most
 256 KiB of the answer and holds it to the shared schema. `handoff.resolve` is a read, so a reply
 after the selection moved is refused as `not_selected`. `handoff.create` is a write: it resolves the
-page again and creates from that answer, so the browser never supplies a seed, and a lost answer is
-`ambiguous_mutation`, which the card offers to retry with the same key. The rules for linked tasks
+page again and creates from that answer, so the browser never supplies a seed, only whether to skip
+the setup script. A lost answer is `ambiguous_mutation`, which the card offers to retry with the same
+key, or a fresh one when the person changed **Skip setup script** in between. The rules for linked tasks
 and creation are in [browser handoffs](../plugin-authoring/browser-handoffs.md#what-the-host-does-with-the-answer).
 
 ## Sites

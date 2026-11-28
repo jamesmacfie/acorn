@@ -108,6 +108,17 @@ describe('MentionTextarea', () => {
     expect(host.querySelector('.ui-mentionfield')?.hasAttribute('data-mirrored')).toBe(true)
   })
 
+  it('changes the wrap mode on every edit while the mirror is drawn, so WebKit lays the field out in full', () => {
+    mount({ segments: (text) => (text.startsWith('long') ? null : [{ text }]) })
+    const flipped = () => host.querySelector('.ui-mentionfield')!.hasAttribute('data-rewrap')
+    type('a')
+    expect(flipped()).toBe(true)
+    type('ab')
+    expect(flipped()).toBe(false)
+    type('long draft')
+    expect(flipped()).toBe(false)
+  })
+
   it('keeps the field focused after an asynchronous file paste moves its caller', async () => {
     let finishUpload: (() => void) | undefined
     const uploaded = new Promise<void>((resolve) => {

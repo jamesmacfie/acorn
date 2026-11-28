@@ -155,10 +155,25 @@ export default function AgentComposer(props: {
   const expanded = () => composerExpanded(props.session.taskId, props.session.id)
   const toggleExpanded = () => toggleComposerExpanded(props.session.taskId, props.session.id)
   const composerSessionId = createMemo(() => props.session.id)
+  // Each option change still in flight, keyed by session and option. A model or reasoning pick shows
+  // before the node answers. Any other option can be a permission mode, so it shows only once the node
+  // has it, and the window never shows a mode the agent isn't running in. Its select is disabled until
+  // the answer arrives.
+  const [picks, setPicks] = createSignal<ReadonlyMap<string, { value: string }>>(new Map())
+  const pickKey = (sessionId: string, optionId: string) => `${sessionId}\u0000${optionId}`
+  const shownAtOnce = (option: AgentConfigOption) => option.category === 'model' || option.category === 'reasoning'
+  const pendingPick = (option: AgentConfigOption) =>
+    !shownAtOnce(option) && picks().has(pickKey(props.session.id, option.id))
   const configOptions = createMemo<AgentConfigOption[]>(
     () => {
       const value = props.session.config.configOptions
-      return Array.isArray(value) ? (value as AgentConfigOption[]) : []
+      const options = Array.isArray(value) ? (value as AgentConfigOption[]) : []
+      const held = picks()
+      if (!held.size) return options
+      return options.map((option) => {
+        const pick = shownAtOnce(option) ? held.get(pickKey(props.session.id, option.id)) : undefined
+        return pick ? { ...option, currentValue: pick.value } : option
+      })
     },
     [],
     { equals: sameAgentConfigOptions },
@@ -350,9 +365,18 @@ export default function AgentComposer(props: {
     }
   }
 
+  // A refusal drops the pick, so the select goes back to what the node holds and the error says why.
+  // Only the latest pick for an option clears its mark, so an earlier answer can't undo a later pick.
   async function updateOption(option: AgentConfigOption, value: string) {
     const owner = capture()
-    const nextOptions = configOptions().map((item) => (item.id === option.id ? { ...item, currentValue: value } : item))
+    const key = pickKey(owner.session.id, option.id)
+    const mark = { value }
+    setPicks((current) => new Map(current).set(key, mark))
+    // Every pick still in flight, a permission mode's too, so this request can't put one back.
+    const nextOptions = configOptions().map((item) => {
+      const pick = picks().get(pickKey(owner.session.id, item.id))
+      return pick ? { ...item, currentValue: pick.value } : item
+    })
     try {
       const updated = await managedAgentApi.patch(
         owner.session.id,
@@ -364,6 +388,13 @@ export default function AgentComposer(props: {
       if (owner.visible()) props.onSessionUpdated(updated)
     } catch (caught) {
       owner.state.setError(caught instanceof Error ? caught.message : 'Unable to update agent configuration.')
+    } finally {
+      setPicks((current) => {
+        if (current.get(key) !== mark) return current
+        const next = new Map(current)
+        next.delete(key)
+        return next
+      })
     }
   }
 
@@ -575,7 +606,7 @@ export default function AgentComposer(props: {
                 size="sm"
                 width="auto"
                 value={option.currentValue ?? ''}
-                disabled={props.disabled || props.starting}
+                disabled={props.disabled || props.starting || pendingPick(option)}
                 onChange={(value) => void updateOption(option, value)}
                 options={option.values.map((value) => ({
                   value: value.value,
@@ -744,7 +775,7 @@ export default function AgentComposer(props: {
                     size="sm"
                     width="auto"
                     value={option.currentValue ?? ''}
-                    disabled={props.disabled || props.starting}
+                    disabled={props.disabled || props.starting || pendingPick(option)}
                     onChange={(value) => void updateOption(option, value)}
                     options={option.values.map((value) => ({
                       value: value.value,

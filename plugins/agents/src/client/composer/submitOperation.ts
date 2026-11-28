@@ -6,6 +6,9 @@ import { parseFileMentions } from './fileMentions.ts'
 import { AUTOMATIC_TASK_CONTEXT_SOURCE } from './automaticTaskContext.ts'
 import type { ComposerOrigin } from './composerOrigin.ts'
 import { operationError } from './composerOrigin.ts'
+import { addPendingTurn, dropPendingTurn, settlePendingTurn } from './pendingTurns.ts'
+import { canStopAgent } from '../sessions/agentActivity.ts'
+import { batch } from 'solid-js'
 
 type Submission = {
   origin: ComposerOrigin
@@ -32,8 +35,38 @@ export async function submitTurn({
   const text = state.text().trim()
   const revisions = [...state.revisions()]
   const submittedAttachments = state.attachments()
+  const submittedReferences = state.references()
   state.setSending(true)
   state.setError('')
+  // The press empties the box and draws the message in the same frame, before any await. Until the
+  // Node answers, the message is a pending entry (./pendingTurns.ts). If the send fails for any reason,
+  // `restore` drops the entry and puts the text, attachments, and context back in the box.
+  const pendingKey = addPendingTurn({
+    draftKey: state.key,
+    text,
+    attachments: submittedAttachments,
+    queued: !!steer || canStopAgent(session) || session.queuedTurns > 0,
+    baselineSeq: managedAgentStore.lastEventSeq(session),
+  })
+  state.setText('')
+  state.setReferences({})
+  state.setAttachments([])
+  let removedContexts: AgentContextSnapshot[] = []
+  let settled = false
+  const restore = () => {
+    dropPendingTurn(pendingKey)
+    if (!state.valid()) return
+    // Anything typed since the press stays, after the message it follows.
+    const typed = state.text()
+    state.setText(typed.trim() ? (text ? `${text}\n\n${typed}` : typed) : text)
+    state.setReferences((current) => ({ ...submittedReferences, ...current }))
+    state.setAttachments((current) => [
+      ...submittedAttachments,
+      ...current.filter((item) => !submittedAttachments.includes(item)),
+    ])
+    if (removedContexts.length)
+      state.setContexts((current) => [...removedContexts, ...current.filter((item) => !removedContexts.includes(item))])
+  }
   try {
     const turnContexts = await refreshContext()
     if (!state.valid()) return
@@ -62,6 +95,12 @@ export async function submitTurn({
       ),
       ...sentContexts,
     ]
+    // Cleared only now: the automatic context's capture reads the box, and clearing it earlier would
+    // capture again into the emptied box. Both awaits above settle within the press's frame unless a
+    // capture has to fetch something.
+    removedContexts = state.contexts().filter((context) => turnContexts.includes(context))
+    if (removedContexts.length)
+      state.setContexts((current) => current.filter((context) => !removedContexts.includes(context)))
     const turn = await managedAgentApi.enqueue(
       session.id,
       { input, source: 'interactive', effectivePolicy: policy },
@@ -69,11 +108,14 @@ export async function submitTurn({
       origin,
     )
     state.acknowledge(revisions, submittedAttachments, turnContexts)
-    // The turn shows from the answer. The socket's frame and the reload in `onSent` can both be late.
-    if (origin.visible()) {
-      managedAgentStore.upsertTurn(turn)
-      onSent()
-    }
+    settled = true
+    // One batch, so the queue strip never sees the turn before the pending entry has claimed it.
+    batch(() => {
+      settlePendingTurn(pendingKey, turn.id)
+      // The turn shows from the answer. The socket's frame and the reload in `onSent` can both be late.
+      if (origin.visible()) managedAgentStore.upsertTurn(turn)
+    })
+    if (origin.visible()) onSent()
     // Queued first, so a refused steer leaves the message where Enter would have put it.
     if (steer) {
       await managedAgentApi.steerQueuedTurn(session.id, turn.id, origin).catch((caught: unknown) => {
@@ -83,6 +125,7 @@ export async function submitTurn({
   } catch (caught) {
     state.setError(operationError(caught, 'Unable to queue this turn.'))
   } finally {
+    if (!settled) restore()
     state.setSending(false)
   }
 }

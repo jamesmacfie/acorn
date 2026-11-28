@@ -155,12 +155,16 @@
    in a split pane (directly, or one wrapper down for a remote tree), a remote tree's split inside a
    `single` pane, a remote tree's own first bar in a `single` pane, such as the review guide's above
    its split, or the header of a single-column pane. A class chain with `:first-child`,
-   because `:first-of-type` matches by element and every bar is a div. */
+   because `:first-of-type` matches by element and every bar is a div. A header that is a Toolbar
+   reserves the room inside the toolbar, because the toolbar draws the background: padding the header
+   box around it stopped Context's bar short of the pane's right edge. */
 .task-slot:has(> .pane-slot-actions > .ui-btn) > :is(.layout-list-detail, .ui-listdetail) > :last-child > :is(.ui-toolbar, .diff-toolbar, .section-header[data-level='pane'], .ui-doctabs):first-child,
 .task-slot:has(> .pane-slot-actions > .ui-btn) > :is(.layout-list-detail, .ui-listdetail) > :last-child > :first-child > :is(.ui-toolbar, .section-header[data-level='pane']):first-child,
 .task-slot:has(> .pane-slot-actions > .ui-btn) > .layout-single > .layout-single-body > .remote-tree > .ui-listdetail > :last-child > .ui-toolbar:first-child,
 .task-slot:has(> .pane-slot-actions > .ui-btn) > .layout-single > .layout-single-body > .remote-tree > .ui-toolbar:first-child,
-.task-slot:has(> .pane-slot-actions > .ui-btn) > .layout-hbf > .layout-hbf-header {
+.task-slot:has(> .pane-slot-actions > .ui-btn) > .layout-hbf > .layout-hbf-header > .ui-toolbar:first-child,
+.task-slot:has(> .pane-slot-actions > .ui-btn) > .layout-hbf > .layout-hbf-header > .remote-tree > .ui-toolbar:first-child,
+.task-slot:has(> .pane-slot-actions > .ui-btn) > .layout-hbf > .layout-hbf-header:not(:has(> .ui-toolbar, > .remote-tree > .ui-toolbar)) {
   padding-inline-end: calc(var(--pane-pad) + var(--pane-actions-w));
 }
 .contribution-failed { align-items: center; justify-content: center; gap: var(--space-4); }

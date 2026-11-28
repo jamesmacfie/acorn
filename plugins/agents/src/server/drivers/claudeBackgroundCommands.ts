@@ -63,6 +63,18 @@ export function claudeTaskNotification(params: unknown): ClaudeTaskNotification 
 }
 
 /**
+ * A `session_state_changed` from the same notification: Claude Code starting or finishing work, the
+ * prompt's own and the work it starts itself when a background command ends. `idle` comes once
+ * background agents have drained, so it is the real end of the work. `requires_action` is left out:
+ * a permission request already reaches the session on its own.
+ */
+export function claudeSessionState(params: unknown): 'running' | 'idle' | undefined {
+  const message = asRecord(asRecord(params)?.message)
+  if (message?.type !== 'system' || message.subtype !== 'session_state_changed') return undefined
+  return message.state === 'running' || message.state === 'idle' ? message.state : undefined
+}
+
+/**
  * The folders Claude may write a task's output under: `claude-<uid>` in `CLAUDE_CODE_TMPDIR` when the
  * session sets it, else in `/tmp`. The OS temporary folder is included for a build that follows it.
  * Resolved, because macOS's `/tmp` is a link to `/private/tmp` and the receipt names the real path.

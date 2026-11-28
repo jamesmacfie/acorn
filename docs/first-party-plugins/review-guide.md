@@ -183,7 +183,10 @@ a mark that's a note: its title, the `sparkles` icon, its body as markdown `deta
 harness's label and the tone's word (`TONE_LABELS`). Its severity is `info`, `warn`, or `danger`. The
 diff draws it as the line's agent card, the same conversation the guide shows on that line, and the
 terminal client as a one-line mark. A task-scoped caller asking about another task gets a 404. Every
-`changed` frame refreshes the plugin's descriptors, so the marks follow a new or stale guide.
+`changed` frame refreshes the plugin's descriptors, so the marks follow a new or stale guide. A push
+brings them back too: when a code host's `pr-synced` frame names a head that a ready guide was made
+on, the plugin sends `changed` for that guide's task. GitLab's and Bitbucket's frames name the head
+only after a refresh that read it.
 
 ## The pane
 

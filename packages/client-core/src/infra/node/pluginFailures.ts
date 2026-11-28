@@ -40,12 +40,25 @@ const SETTINGS_TARGET = { kind: 'settings', resourceId: 'plugins' } as const
 const FALLBACK_DETAIL =
   'It is installed on this node but its start-up threw. Its routes and contributions are not registered.'
 
+// The inbox asks both sources below at the same moment, so they share one roster request per node.
+// No abort signal, because a request two readers share can't be cancelled by one of them.
+const rosterReads = new Map<string, Promise<NodePluginState>>()
+
+function rosterOn(nodeId: string): Promise<NodePluginState> {
+  let read = rosterReads.get(nodeId)
+  if (!read) {
+    read = readJson<NodePluginState>(corePluginsRoute, { nodeId }).finally(() => rosterReads.delete(nodeId))
+    rosterReads.set(nodeId, read)
+  }
+  return read
+}
+
 export const pluginFailureAttention: AttentionSourceContribution = {
   id: 'core.pluginFailures',
   // Above the plugins' own sources, because a plugin that did not start outranks one that did.
   order: 5,
-  fetch: async (nodeId, signal) => {
-    const state = await readJson<NodePluginState>(corePluginsRoute, { nodeId, signal })
+  fetch: async (nodeId) => {
+    const state = await rosterOn(nodeId)
     const items: AttentionItem[] = state.plugins
       // A reason with no failure is the shadowed-name case titleFor describes. The node reports it on
       // a row whose state is 'active', so filtering on state alone drops it.
@@ -98,8 +111,8 @@ export const pluginFailureAttention: AttentionSourceContribution = {
 export const pluginWaitingAttention: AttentionSourceContribution = {
   id: 'core.pluginsWaiting',
   order: 6,
-  fetch: async (nodeId, signal) => {
-    const state = await readJson<NodePluginState>(corePluginsRoute, { nodeId, signal })
+  fetch: async (nodeId) => {
+    const state = await rosterOn(nodeId)
     const label = nodes().find((node) => node.nodeId === nodeId)?.label ?? 'This node'
     const items: AttentionItem[] = []
     for (const row of state.plugins) {

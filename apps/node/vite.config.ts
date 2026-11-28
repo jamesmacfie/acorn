@@ -87,6 +87,7 @@ export default defineConfig({
         'file-guard': resolve(__dirname, 'src/entries/file-guard.ts'),
         standalone: resolve(__dirname, 'src/entries/standalone.ts'),
         'archive-worker': resolve(__dirname, '../../packages/node-core/src/server/plugins/archiveWorker.ts'),
+        'proc-worker': resolve(__dirname, '../../packages/node-core/src/server/core/procWorker.ts'),
         'plugin-worker': resolve(__dirname, '../../packages/node-core/src/server/plugins/nodePluginWorker.ts'),
       },
       // Builtins and the few packages that have to be installed; everything else is bundled

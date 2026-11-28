@@ -88,8 +88,10 @@ approved on the Node, and a phone's device may not write under `/v1/core/plugins
 bundles and skips the Node's half of an answer. Those approvals stay with the desktop.
 
 A first sight prompts with the permissions the manifest declares. An update prompts again and lists what it added. A
-denial is remembered and doesn't prompt again. The phone has no screen that forgets a decision, so only clearing the
-site's storage brings the prompt back.
+denial is remembered and doesn't prompt again. The **Nodes** screen lists this phone's decisions under **Plugin
+decisions**, each with **Forget**, which drops the record so the prompt asks again (`PluginDecisions` in
+`apps/mobile/src/client/`). Rows the dev grant wrote aren't listed, and neither are the release's own bundles, because nobody answered a prompt
+for them.
 
 ## A bundle that doesn't match
 

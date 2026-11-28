@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createResource, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
+import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
+import { createQuery } from '@tanstack/solid-query'
 import type { SpeechStatusResponse } from '@acorn/protocol/api.ts'
 import { clientEvents, formatChord, readJson } from '@acorn/plugin-api/client'
 import { Button, Card, Icon, IconButton, Inline, Meter, Spinner, Stack, Text } from '@acorn/plugin-api/ui'
@@ -21,12 +22,14 @@ export function createComposerVoice(props: {
   /** Called when recording starts. Returns where the words go once they arrive. */
   begin: () => (text: string) => void
 }) {
-  // Keyed by an object, because a resource skips its fetch for a falsy key and a null node is this one.
-  const [status, { refetch }] = createResource(
-    () => ({ nodeId: props.nodeId() }),
-    ({ nodeId }) => readJson<SpeechStatusResponse>('/v1/core/speech/status', { nodeId }),
-  )
-  const engine = () => (status.error ? null : (status()?.engine ?? null))
+  // From the query cache, because every composer mount asks, and a session switch mounts one. `.data`
+  // only once there is some, because reading it on an empty cache suspends the composer.
+  const status = createQuery(() => ({
+    queryKey: ['core', 'speech', 'status', props.nodeId()],
+    queryFn: () => readJson<SpeechStatusResponse>('/v1/core/speech/status', { nodeId: props.nodeId() }),
+  }))
+  const refetch = () => void status.refetch()
+  const engine = () => (status.isPending || status.isError ? null : (status.data?.engine ?? null))
   const voice = createVoiceInput({ nodeId: props.nodeId, begin: props.begin })
   const recording = () => voice.phase().kind === 'recording'
   // Recording can start while the engine loads its model. The words wait on the Node until it's done.
@@ -43,7 +46,7 @@ export function createComposerVoice(props: {
   // turns back into the mic.
   createEffect(() => {
     if (!recording() || !loading()) return
-    const timer = setInterval(() => void refetch(), 500)
+    const timer = setInterval(refetch, 500)
     onCleanup(() => clearInterval(timer))
   })
 
@@ -164,5 +167,12 @@ export function createComposerVoice(props: {
     </Show>
   )
 
-  return { button, pill, refresh: () => void refetch() }
+  // Focus asks again only once the cached answer is stale, so the focus a switch gives the composer is free.
+  return {
+    button,
+    pill,
+    refresh: () => {
+      if (status.isStale) refetch()
+    },
+  }
 }

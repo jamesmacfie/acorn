@@ -2,10 +2,18 @@ import { agentTelemetry, claimAgentSelection } from './agentTelemetry'
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from 'solid-js'
 import { createQuery } from '@tanstack/solid-query'
 import { Alert, EmptyState, IconButton, Only, Text, type TimelineControls } from '@acorn/plugin-api/ui'
-import { wsOnReconnect } from '@acorn/plugin-api/client'
+import { activeNodeId, wsOnReconnect } from '@acorn/plugin-api/client'
 import AgentTranscript from './AgentTranscript'
 import AgentComposer from '../composer/AgentComposer'
 import QueuedAgentTurns from '../composer/QueuedAgentTurns'
+import { composerDraftKey } from '../composer/composerDraftStorage'
+import {
+  claimedTurnIds,
+  dropPendingTurn,
+  pendingLanded,
+  pendingTurnsFor,
+  type PendingTurn,
+} from '../composer/pendingTurns'
 import AgentMcpPanel from './AgentMcpPanel'
 import ManagedChildRows from './ManagedChildRows'
 import { agentSessionIsStarting } from '../composer/agentComposerState'
@@ -90,6 +98,23 @@ function SessionConversation(input: {
   const toggleChatsOnly = () => toggleManagedChatsOnly(sessionId())
   const [collapseTick, setCollapseTick] = createSignal(0)
   const snapshot = createMemo(() => managedAgentStore.snapshotFor(sessionId()))
+  // What this session's composer sent that the Node hasn't drawn yet. It reads the snapshot only while
+  // something is pending, so a streaming session with nothing sent costs nothing here.
+  const sent = () => pendingTurnsFor(composerDraftKey(activeNodeId(), sessionId()))
+  const pending = createMemo<readonly PendingTurn[]>(
+    () => {
+      const all = sent()
+      const held = all.length ? snapshot() : undefined
+      return held ? all.filter((entry) => !pendingLanded(entry, held)) : all
+    },
+    [],
+    { equals: (left, right) => left.length === right.length && left.every((entry, at) => entry === right[at]) },
+  )
+  createEffect(() => {
+    const all = sent()
+    const held = all.length ? snapshot() : undefined
+    if (held) for (const entry of all) if (pendingLanded(entry, held)) dropPendingTurn(entry.key)
+  })
   const stored = createMemo(() => managedAgentStore.sessions().find((item) => item.id === sessionId()))
   // The store's row where there is one, the snapshot's where the roster has not caught up. Both are the
   // same row; `loadSnapshot` upserts what it fetched.
@@ -220,11 +245,14 @@ function SessionConversation(input: {
               onExitSubagent={() => clearManagedSubagent(sessionId())}
               onRequestResolved={reload}
               onPlanImplemented={reload}
+              pending={pending().filter((entry) => !entry.queued)}
             />
             <QueuedAgentTurns
               sessionId={sessionId()}
               runtimeState={narrowed().session.runtimeState}
               turns={narrowed().turns}
+              sent={pending().filter((entry) => entry.queued)}
+              claimed={claimedTurnIds(pending())}
               steerable={steerable()}
               onChanged={reload}
               onError={setError}

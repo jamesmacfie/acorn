@@ -49,6 +49,10 @@ import { Runs, runsLive } from './Runs'
 // The tab glyph of a plugin panel that names none.
 const PANEL_GLYPH = 'puzzle'
 
+// A read that finds the Node not answering waits this long and tries once more before the panel says
+// so. A busy Node or a dropped connection usually answers the second time.
+const READ_RETRY_MS = 3_000
+
 // The work on one Node, under the top bar: Home, or the task the location names with its tabs, or one
 // of its conversations. The parent mounts one per selected Node. Each list is keyed by its task, so a
 // slow reply fills only its own list, and anything that awaits checks on its return that the location
@@ -137,7 +141,8 @@ export function Workspace(props: {
   const foldTools = (key: string, open: boolean) => setToolFolds((folds) => ({ ...folds, [key]: open }))
   // The conversation just started here, whose message box takes the cursor when it opens.
   const [startedSession, setStartedSession] = createSignal<string | null>(null)
-  const [problem, setProblem] = createSignal<string | null>(null)
+  // The banner's line, and the read that failed if it was one, so that read working again clears it.
+  const [problem, setProblem] = createSignal<{ text: string; read?: string } | null>(null)
 
   // The task the location shows. A memo, so a move within the task reads nothing again.
   const taskId = createMemo(() => locationTask(location()))
@@ -153,32 +158,47 @@ export function Workspace(props: {
     return workspaces()?.find((workspace) => workspace.id === workspaceId)?.name
   }
 
-  const report = (error: unknown) => {
+  const report = (error: unknown, read: string) => {
     if (expectedFailure(error)) return
-    setProblem(error instanceof CallFailure ? errorGuidance(error) : String(error))
+    setProblem({ text: error instanceof CallFailure ? errorGuidance(error) : String(error), read })
+  }
+  const recovered = (read: string) => setProblem((shown) => (shown?.read === read ? null : shown))
+
+  let disposed = false
+  onCleanup(() => (disposed = true))
+  const readTwice = async <T,>(read: () => Promise<T>): Promise<T> => {
+    try {
+      return await read()
+    } catch (error) {
+      if (!(error instanceof CallFailure && error.code === 'node_unreachable')) throw error
+      await new Promise((resolve) => setTimeout(resolve, READ_RETRY_MS))
+      if (disposed) throw error
+      return read()
+    }
   }
 
   const loadProjects = async () => {
     setProblem(null)
     try {
-      const result = await props.client.call({ op: 'projects.list', nodeId })
+      const result = await readTwice(() => props.client.call({ op: 'projects.list', nodeId }))
       setProjects(result.projects.filter((project) => !project.hidden))
       setWorkspaces(result.workspaces)
     } catch (error) {
       setProjects(null)
       setWorkspaces(null)
-      report(error)
+      report(error, 'projects')
     }
   }
 
   // Reads a task's conversations, and returns them, or null when the read failed.
   const loadSessions = async (forTask: string): Promise<BridgeAgentSession[] | null> => {
     try {
-      const result = await props.client.call({ op: 'sessions.list', nodeId, taskId: forTask })
+      const result = await readTwice(() => props.client.call({ op: 'sessions.list', nodeId, taskId: forTask }))
       setSessionLists((lists) => ({ ...lists, [forTask]: result.sessions }))
+      recovered('task sessions')
       return result.sessions
     } catch (error) {
-      if (taskId() === forTask) report(error)
+      if (taskId() === forTask) report(error, 'task sessions')
       return null
     }
   }
@@ -187,10 +207,11 @@ export function Workspace(props: {
   // only idle ones. If it ever drops working ones, filter the Node's route by state rather than page.
   const loadWorkspaceSessions = async (workspaceId: string) => {
     try {
-      const result = await props.client.call({ op: 'sessions.list', nodeId, workspaceId })
+      const result = await readTwice(() => props.client.call({ op: 'sessions.list', nodeId, workspaceId }))
       setWorkspaceSessions((lists) => ({ ...lists, [workspaceId]: result.sessions }))
+      recovered('workspace sessions')
     } catch (error) {
-      report(error)
+      report(error, 'workspace sessions')
     }
   }
 
@@ -248,11 +269,12 @@ export function Workspace(props: {
         })
         await dropPendingItems(storage, nodeId, [forTask])
       } catch (error) {
-        setProblem(
-          error instanceof CaptureFailure
-            ? error.message
-            : 'Browser storage is full, so the item was not added to the draft.',
-        )
+        setProblem({
+          text:
+            error instanceof CaptureFailure
+              ? error.message
+              : 'Browser storage is full, so the item was not added to the draft.',
+        })
       }
     }
     if (location() === started) nav.openConversation(forTask, id)
@@ -264,7 +286,7 @@ export function Workspace(props: {
     try {
       await savePendingItem(props.api.storage.local, nodeId, forTask, item)
     } catch {
-      setProblem('Browser storage is full, so the item will not go with the first message.')
+      setProblem({ text: 'Browser storage is full, so the item will not go with the first message.' })
     }
     nav.openTask(forTask, 'agents')
   }
@@ -634,7 +656,7 @@ export function Workspace(props: {
         </Show>
         <Show when={problem()}>
           <p class="banner problem" role="alert">
-            {problem()}
+            {problem()?.text}
           </p>
         </Show>
         <Switch>

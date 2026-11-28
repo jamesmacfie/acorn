@@ -11,6 +11,9 @@ import { reviewGuides } from './schema'
 
 const SESSION_EXECUTE = capabilityId<AgentSessionExecute>('agents.sessionExecute')
 const PROFILES = capabilityId<AgentProfiles>('agents.profiles')
+// The same hosts `acorn-plugin.config.mjs` marks diffs for, each of which names the new head on its
+// `pr-synced` frame.
+const CODE_HOSTS = ['github', 'gitlab', 'bitbucket'] as const
 
 // A loaded package, so it reaches the host only through what its manifest grants
 // (docs/first-party-plugins/review-guide.md).
@@ -38,6 +41,10 @@ export const reviewGuidePlugin = (): NodePlugin => ({
       if (typeof frame.taskId === 'string' && typeof frame.head === 'string')
         void guides.markStale(frame.taskId, frame.head)
     })
+    for (const host of CODE_HOSTS)
+      ctx.events.on(`plugin:${host}:pr-synced`, (frame) => {
+        if (typeof frame.headSha === 'string') void guides.changeRequestHeadMoved(frame.headSha)
+      })
     registerDeletedTaskPurge(
       ctx,
       async (taskIds) => (await db.delete(reviewGuides).where(inArray(reviewGuides.taskId, [...taskIds]))).changes,

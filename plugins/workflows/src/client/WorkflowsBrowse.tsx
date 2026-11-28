@@ -316,6 +316,10 @@ export function WorkflowsBrowseList() {
                         <Show when={definition().agentAuthored}>
                           <Badge size="xs">Agent draft</Badge>
                         </Show>
+                        {/* The editor's "Not published" rule: a saved row with no published version can't run yet. */}
+                        <Show when={definition().source === 'database' && !definition().publishedRevision}>
+                          <Icon name="pencil" title="Not published" />
+                        </Show>
                         <Icon
                           name={SOURCE_GLYPH[definition().source].icon}
                           title={

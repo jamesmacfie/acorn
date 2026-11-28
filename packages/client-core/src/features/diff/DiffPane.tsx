@@ -542,15 +542,13 @@ export function DiffPane(props: {
   })
 
   // Take the reader to a match: its segment's item, then the row inside it by the fixed row heights,
-  // below whatever blocks sit above it. The segment loads because it is now on screen; the highlight
-  // draws when its rows arrive.
+  // below whatever blocks sit above it. The layout holds the row mid-screen while those blocks are
+  // measured. The segment loads because it is now on screen; the highlight draws when its rows arrive.
   const revealMatch = (match: DiffSearchMatch) => {
     const index = view.indexByKey().get(`s:${match.path}:${match.ordinal}`)
     const item = index == null ? undefined : items()[index]
-    const at = index == null || item?.kind !== 'segment' ? null : layout.offsetOf(index, matchPixel(item, match.row))
-    const element = scrollEl()
-    if (at == null || !element) return
-    layout.scrollToOffset(at - element.clientHeight / 2)
+    if (index == null || item?.kind !== 'segment') return
+    layout.reveal(index, matchPixel(item, match.row))
   }
   // A search counts rows of the unified list. Split mode draws bands, a deletion and its insertion side
   // by side, and a gap row is taller than a code row, so the pixel is walked from the rows once they

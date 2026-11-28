@@ -181,7 +181,7 @@ async function start(
     attendanceInstructions,
     onEvent: (event) => {
       driverEvents.push(event)
-      if (event.type !== 'generated_artifact' && event.type !== 'steer_taken')
+      if (event.type !== 'generated_artifact' && event.type !== 'steer_taken' && event.type !== 'provider_activity')
         events.push(event.type === 'permission_request' || event.type === 'input_request' ? event.request : event)
     },
     onClosed: () => {},

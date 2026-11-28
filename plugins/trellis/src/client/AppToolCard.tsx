@@ -65,11 +65,7 @@ function AppCard(props: { taskId: string; shown: AppShowResult; note: string }) 
   const nodeId = activeNodeId() ?? ''
   const queryClient = useQueryClient()
   const summaryKey = ['trellis-app', nodeId, props.shown.appId]
-  const summary = createQuery(() => ({
-    queryKey: summaryKey,
-    queryFn: () => readJson<AppSummary>(appRoute(props.shown.appId), { nodeId }),
-    staleTime: 30_000,
-  }))
+  const summary = createQuery(() => ({ ...appSummaryOptions(nodeId, props.shown.appId), staleTime: 30_000 }))
   // Every card of an app shares the summary, so a newer card arriving tells the older ones.
   createEffect(() => {
     if (summary.data && summary.data.head < props.shown.revision) void summary.refetch()
@@ -165,6 +161,13 @@ function AppCard(props: { taskId: string; shown: AppShowResult; note: string }) 
     </Show>
   )
 }
+
+/** An app's summary. Built outside any component, like the options below, so a cached app doesn't
+ *  keep the card or pane that last read it alive (docs/caching.md § Renderer query cache). */
+export const appSummaryOptions = (nodeId: string, appId: string) => ({
+  queryKey: ['trellis-app', nodeId, appId],
+  queryFn: () => readJson<AppSummary>(appRoute(appId), { nodeId }),
+})
 
 /** One revision's files. A revision never changes, so they're read once. */
 export const revisionFilesOptions = (nodeId: string, appId: string, revision: number) => ({

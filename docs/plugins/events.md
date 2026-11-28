@@ -91,6 +91,8 @@ state or scope to avoid an unneeded broad read.
 | `plugin:github:pulls-changed` | Repository scope | GitHub mirror routes |
 | `plugin:github:checks-changed` | Repository, pull, current head | GitHub mirror routes |
 | `plugin:github:pr-synced` | Repository, pull, current head | GitHub mirror routes |
+| `plugin:gitlab:pr-synced` | Project, merge request, current head when the refresh read it | GitLab mirror routes |
+| `plugin:bitbucket:pr-synced` | Repository, pull, current head when the refresh read it | Bitbucket mirror routes |
 | `plugin:browser:captures-changed` | Task | `browser.captures` |
 | `plugin:git:review-notes-changed` | Task, total count, unsent count | Task-confined review-note routes |
 | `plugin:memory:memories-changed` | Project or private scope | `memory.library` |

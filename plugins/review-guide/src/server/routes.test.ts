@@ -442,6 +442,20 @@ describe('review guide routes', () => {
       expect((await marks([key(1)])).items).toEqual([])
     })
 
+    it("says the guide changed when a code host reports the guide's commit as the head", async () => {
+      const view = await ready()
+      changed.mockClear()
+      await guides.changeRequestHeadMoved('a-commit-nobody-guided')
+      expect(changed).not.toHaveBeenCalled()
+      await guides.changeRequestHeadMoved(view.guide!.headSha)
+      expect(changed).toHaveBeenCalledExactlyOnceWith('task-1')
+      changed.mockClear()
+      await guides.markStale('task-1', repo.commit())
+      changed.mockClear()
+      await guides.changeRequestHeadMoved(view.guide!.headSha)
+      expect(changed).not.toHaveBeenCalled()
+    })
+
     it("answers nothing while the guide's commit isn't the change request's head, and the view says so", async () => {
       await ready()
       expect((await call('GET', '/guide?taskId=task-1')).body).toMatchObject({ matchesChangeRequest: true })

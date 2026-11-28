@@ -11,6 +11,7 @@ import { activeTaskId, selectedSource, setActiveTaskId, setSelectedSource } from
 import { CORE_SOURCE_POINT, type PluginAnnotationKey } from '@acorn/protocol/extensionPoints.ts'
 import type { RailProps } from '@acorn/protocol/chrome.ts'
 import { sourceRegistry, type RailPresentation } from '../../host/registries/sources/sources'
+import { activeToasts } from '../notifications/toast'
 import { extensionRegistry, type ExtensionContribution } from '../../host/registries/extensionPoints/extensionPoints'
 import { exclusiveSlotRegistry } from '../../host/registries/extensionPoints/exclusiveSlots'
 import { clearAnnotations } from '../../host/annotations/annotations'
@@ -737,6 +738,28 @@ describe('source status marks', () => {
     )
     expect(document.querySelector('[role="menu"]')?.getAttribute('aria-label')).toBe('Actions for Deploys')
     expect(selectedSource()).toBe('quiet-src')
+  })
+
+  it('hides a plugin source from its menu, stays on it, and says where to show it again', async () => {
+    setActiveNode('node-a')
+    deploysSource(0)
+    registered.push(sourceRegistry.register({ id: 'hideable-src', order: 12, glyph: 'box', label: 'Hideable' }, 'hider'))
+    setSelectedSource('hideable-src')
+    mount()
+    const rightClick = (id: string) =>
+      sourceButton(id)!.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))
+    const hideItem = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.includes('Hide'))
+
+    // Core's own sources have no owner, so there is no switch to flip.
+    rightClick('quiet-src')
+    expect(hideItem()).toBeUndefined()
+
+    rightClick('hideable-src')
+    hideItem()!.click()
+    await vi.waitFor(() => expect(sourceButton('hideable-src')).toBeNull())
+    expect(selectedSource()).toBe('hideable-src')
+    expect(activeToasts().at(-1)?.message).toContain('Settings > Plugins > Rail and surfaces')
   })
 
   it('hands a replacement rail the same marks, and core draws them when it fails', async () => {

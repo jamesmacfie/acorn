@@ -25,7 +25,8 @@ rule. After an add from the empty screen, the desktop opens the returned project
 reports its project IDs to the host; the host selects a reported ID present in the refreshed list.
 The desktop keeps the pending navigation alive if that refresh removes the empty screen, and drops
 it if the active Node or route changes before completion.
-For a remote Node, enter an absolute folder path on that Node. The native folder picker selects a
+For a remote Node, enter an absolute folder path on that Node. A leading `~` means that Node's home
+folder, for a project folder, a linked folder, or a clone's parent folder. The native folder picker selects a
 path on the desktop machine and is unavailable for remote project creation. The GitHub, GitLab, and
 Bitbucket importers follow the same rule. On a Node the picker can't browse, **Clone** and **Link
 folder** open a folder field in the repository's row instead of the dialog, so no desktop path

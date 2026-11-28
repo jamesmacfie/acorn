@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ readJson: vi.fn() }))
 // The roster is the whole input, so stub the transport and nothing else.
 vi.mock('./apiClient', () => ({ readJson: mocks.readJson }))
 
-import { pluginFailureAttention } from './pluginFailures'
+import { pluginFailureAttention, pluginWaitingAttention } from './pluginFailures'
 import { clearSurfaceFailures, recordSurfaceFailure } from '../../host/plugins/surfaceFailures'
 
 const row = (over: Partial<NodePluginRow>): NodePluginRow => ({
@@ -107,5 +107,14 @@ describe('pluginFailureAttention', () => {
     expect(all).toHaveLength(1)
     expect(all[0]).toMatchObject({ detail: 'second' })
     expect(all[0]!.at).toBeGreaterThanOrEqual(first)
+  })
+})
+
+describe('the two plugin sources', () => {
+  it('share one roster request when the inbox asks both at once', async () => {
+    serve([])
+    const { signal } = new AbortController()
+    await Promise.all([pluginFailureAttention.fetch('node-a', signal), pluginWaitingAttention.fetch('node-a', signal)])
+    expect(mocks.readJson).toHaveBeenCalledTimes(1)
   })
 })

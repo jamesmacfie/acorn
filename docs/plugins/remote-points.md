@@ -45,7 +45,7 @@ The first-party remote points hand over the owner's own data in the owner's own 
 | `agents:attachment` | `replace`, keyed by media type | `{ attachment, taskId, sessionId }` |
 | `agents:transcript-attachment`, `agents:artifact` | `replace`, keyed by media type | `{ taskId, sessionId, media }`. The body of a sent attachment's tile or an artifact card. See [transcript media viewers](../managed-agents/attachments.md#transcript-media-viewers) |
 | `agents:composer-actions` | `stack`, up to four | `{ taskId, sessionId }` |
-| `agents:session-header` | `stack`, up to two | `{ taskId, sessionId, providerId, tokenAccounting, costAccounting, turns }` |
+| `agents:session-header` | `stack`, up to two | `{ taskId, sessionId, providerId, tokenAccounting, costAccounting, turns, subagentTurns }` |
 | `agents:request-card` | `stack`, up to two | `{ taskId, sessionId, requestId, kind, title }` |
 | `editor:document` | `replace`, keyed by lowercased file basename | `{ taskId, path, text?, revision }`. See [file renderers](../editor/file-renderers.md) |
 | `workflows:step-body` | `replace`, keyed by the step's exact kind | `{ taskId, projectId, runId, stepId, kind, status, inputs, inputsTruncated, output, outputTruncated, tail?, revision }`. A step's result in the run pane. See [contributed step bodies](../workflows/routes-and-ui.md#contributed-step-bodies) |

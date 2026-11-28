@@ -76,6 +76,11 @@ on every event. `createAttentionInbox` listens and refetches every source. A req
 desktop reaches a phone's **Needs you** list within the second or so the Node's frame takes, and an
 answered one leaves it the same way.
 
+A source whose rows don't come from sessions can stay out of that round. It sets `refreshesItself`
+and invalidates its own `['attention', id]` query key when its rows change. The connections source
+does this from `watchConnectionChanges`. The two plugin sources still follow the round, and share one
+roster request per Node between them.
+
 ## Invariants
 
 `packages/client-core/src/features/notifications/invariants.test.ts` checks these as properties over

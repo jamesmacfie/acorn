@@ -45,11 +45,15 @@ beforeEach(() => {
   mkdirSync(join(dataDir, 'blobs', 'ab'), { recursive: true })
   bytes(join(dataDir, 'blobs', 'ab', 'one'), 300)
   bytes(join(dataDir, 'blobs', 'two'), 200)
+  // A plugin's data folder, such as a downloaded model, nested.
+  mkdirSync(join(dataDir, 'plugin-data', 'voice', 'models'), { recursive: true })
+  bytes(join(dataDir, 'plugin-data', 'voice', 'models', 'parakeet.onnx'), 7000)
+  bytes(join(dataDir, 'plugin-data', 'voice', 'settings.json'), 100)
 })
 afterEach(() => rmSync(dataDir, { recursive: true, force: true }))
 
 describe('GET /v1/core/storage', () => {
-  it('reports memory, each database with its WAL, and the blob cache, but not plugin packages', async () => {
+  it('reports memory, each database with its WAL, plugin data folders, and the blob cache, but not plugin packages', async () => {
     const response = await get(DEVICE, dataDir)
     expect(response.status).toBe(200)
     const report = (await response.json()) as NodeStorageReport
@@ -60,6 +64,7 @@ describe('GET /v1/core/storage', () => {
         { plugin: 'agents', bytes: 10_224 },
         { plugin: 'github', bytes: 4096 },
       ],
+      pluginDataFolders: [{ plugin: 'voice', bytes: 7100 }],
       blobCacheBytes: 500,
     })
   })

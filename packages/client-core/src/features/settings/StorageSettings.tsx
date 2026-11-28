@@ -107,6 +107,10 @@ export default function StorageSettings(props: { nodeId: string | null }) {
       label: `${pluginLabel(entry.plugin)} plugin`,
       value: formatBytes(entry.bytes),
     })),
+    ...(value.pluginDataFolders ?? []).map((entry) => ({
+      label: `${pluginLabel(entry.plugin)} plugin files`,
+      value: formatBytes(entry.bytes),
+    })),
     { label: 'Blob cache', value: formatBytes(value.blobCacheBytes) },
   ]
 

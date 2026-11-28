@@ -24,7 +24,7 @@ import {
   acpElicitationResponse,
   claudeBashLaunch,
 } from './acpNormalizer'
-import { ClaudeBackgroundCommands, claudeTaskRoots } from './claudeBackgroundCommands'
+import { ClaudeBackgroundCommands, claudeSessionState, claudeTaskRoots } from './claudeBackgroundCommands'
 import { providerStderrNotice } from './diagnostics'
 import { measureAgentStartup } from './startupTelemetry'
 import { contextBlock } from './contextBlock'
@@ -157,6 +157,7 @@ export function clientFor(
   pending: Map<string, PendingRequest>,
   replaying: () => boolean,
   background?: ClaudeBackgroundCommands,
+  agentState?: (state: 'running' | 'idle') => Promise<void>,
 ): Client {
   // What each tool call announced before it asked. DeepSeek's permission request carries only the call's
   // id and leaves the command on the earlier `tool_call` update, so the subject is read from both. Capped
@@ -231,10 +232,13 @@ export function clientFor(
       const launch = claudeBashLaunch(update)
       if (launch && update.sessionUpdate === 'tool_call_update') background?.launched(update.toolCallId, launch)
     },
-    // Claude Code's raw SDK messages, which the session asked for by type (claudeHarness.ts). A
-    // background command's exit is the only one read.
+    // Claude Code's raw SDK messages, which the session asked for by type (claudeHarness.ts): a
+    // background command's exit, and Claude starting or finishing work.
     async extNotification(method, params) {
-      if (method === '_claude/sdkMessage') await background?.notified(params)
+      if (method !== '_claude/sdkMessage') return
+      const state = claudeSessionState(params)
+      if (!state) await background?.notified(params)
+      else if (!replaying()) await agentState?.(state)
     },
   }
 }
@@ -328,6 +332,35 @@ export async function startAcpSession(
   let replaying = options.session.providerSessionRef != null
   let agent!: Agent
   let stopped = false
+  let active = false
+  // Claude Code says `running` and `idle` for every prompt, and for work it starts itself, such as
+  // reading a background command's result after a turn ended. Only the second kind is news. Its states
+  // alternate, so a `running` after a prompt went out is that prompt's, and any other is Claude's own.
+  // Read in that order rather than against `active`: notifications race the prompt's response.
+  let promptSent = false
+  let selfBusy = false
+  // Held until a turn's end has reached the runtime, so the runtime has closed that turn when it hears.
+  let turnSettled: Promise<void> = Promise.resolve()
+  let reported: Promise<void> = Promise.resolve()
+  const agentState = async (state: 'running' | 'idle'): Promise<void> => {
+    if (state === 'running') {
+      if (promptSent || selfBusy) {
+        promptSent = false
+        return
+      }
+      selfBusy = true
+    } else {
+      promptSent = false
+      if (!selfBusy) return
+      selfBusy = false
+    }
+    const settled = turnSettled
+    const report = reported
+      .then(() => settled)
+      .then(() => options.onEvent({ type: 'provider_activity', busy: state === 'running', acornTurnId: null }))
+    reported = report.catch(() => undefined)
+    await report
+  }
   let providerSessionRef = options.session.providerSessionRef
   const stop = (): Promise<void> => {
     stopped = true
@@ -351,7 +384,7 @@ export async function startAcpSession(
   )
   const connection = new ClientSideConnection((remote) => {
     agent = remote
-    return clientFor(options, label, pending, () => replaying, background)
+    return clientFor(options, label, pending, () => replaying, background, agentState)
   }, stream)
 
   let notified = false
@@ -437,6 +470,45 @@ export async function startAcpSession(
         .join('\n\n') || null
     : null
   let instructionsOwed = false
+  const restoreChoices = async (offered: readonly SessionConfigOption[]): Promise<readonly SessionConfigOption[]> => {
+    const earlier = options.session.config.configOptions
+    if (!Array.isArray(earlier) || !providerSessionRef || !agent.setSessionConfigOption) return offered
+    let current = offered
+    const lost: string[] = []
+    for (const { id } of offered) {
+      const wanted = (earlier as Array<{ id?: unknown; currentValue?: unknown }>).find(
+        (item) => item.id === id,
+      )?.currentValue
+      // Read from the latest answer, because one choice can move another: a model has its own efforts.
+      const option = normalizeAcpConfig(current).find((item) => item.id === id)
+      if (typeof wanted !== 'string' || !option || option.currentValue === wanted) continue
+      const value = option.values.find((item) => item.value === wanted)
+      const boolean = current.find((item) => item.id === id)?.type === 'boolean'
+      try {
+        if (value) {
+          current = (
+            await agent.setSessionConfigOption({
+              sessionId: providerSessionRef,
+              configId: id,
+              ...(boolean ? { type: 'boolean' as const, value: wanted === 'true' } : { value: wanted }),
+            })
+          ).configOptions
+          continue
+        }
+      } catch {
+        // Reported with the others below.
+      }
+      lost.push(`${option.label} ${value?.label ?? wanted}`)
+    }
+    if (lost.length) {
+      await options.onEvent({
+        type: 'diagnostic',
+        level: 'warning',
+        message: `${label} restarted and could not go back to ${lost.join(', ')}, so it uses its own default for ${lost.length === 1 ? 'that' : 'those'}.`,
+      })
+    }
+    return current
+  }
   const createSession = async (): Promise<void> => {
     const created = await measureAgentStartup(options, 'provider.session.create', async () =>
       agent.newSession({
@@ -493,6 +565,9 @@ export async function startAcpSession(
   } else {
     await createSession()
   }
+  // A restarted agent reports its own defaults, not what this session ran. Claude Code comes back on
+  // its default model and effort, so the row's earlier choices go back before the metadata records them.
+  if (options.session.providerSessionRef) configOptions = await restoreChoices(configOptions)
   replaying = false
   await measureAgentStartup(options, 'provider.metadata', async () =>
     options.onEvent({
@@ -506,7 +581,6 @@ export async function startAcpSession(
     options.onEvent({ type: 'session_state', state: 'ready' }),
   )
 
-  let active = false
   let currentConfig = normalizeAcpConfig(configOptions)
   // Prompts sent into the running turn, oldest first, for an adapter with `promptQueueing`. The adapter
   // settles the prompt ahead of each one when Claude Code takes it, so a prompt that settles with one
@@ -527,8 +601,10 @@ export async function startAcpSession(
         ? error.message
         : `${label} turn failed.`
   }
-  const send = async (blocks: ContentBlock[]): Promise<string | undefined> =>
-    (await agent.prompt({ sessionId: providerSessionRef!, prompt: blocks })).stopReason
+  const send = async (blocks: ContentBlock[]): Promise<string | undefined> => {
+    promptSent = true
+    return (await agent.prompt({ sessionId: providerSessionRef!, prompt: blocks })).stopReason
+  }
   // ACP has one call for everything the client sends the agent, so a turn and a compaction request
   // both go through here. It emits nothing itself, because only one of the two is a turn.
   const prompt = async (blocks: ContentBlock[]): Promise<string | undefined> => {
@@ -591,6 +667,8 @@ export async function startAcpSession(
     },
     pid: child.pid,
     async sendTurn(turnOptions: AgentDriverTurnOptions) {
+      let settle!: () => void
+      turnSettled = new Promise((resolve) => (settle = resolve))
       try {
         const blocks = await acpPrompt(
           turnOptions.input,
@@ -615,6 +693,8 @@ export async function startAcpSession(
           retryable: false,
         })
         throw error
+      } finally {
+        settle()
       }
     },
     ...(promptQueueing
@@ -651,7 +731,7 @@ export async function startAcpSession(
         }
       : {}),
     async cancel() {
-      if (!providerSessionRef || !active) return
+      if (!providerSessionRef || (!active && !selfBusy)) return
       await agent.cancel({ sessionId: providerSessionRef })
       drain(pending)
     },

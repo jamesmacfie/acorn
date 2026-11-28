@@ -54,6 +54,10 @@ export type AttentionSourceContribution = {
   // every paired node at once, and a fetcher that ignored its argument would silently report the
   // active node's items under every card.
   fetch(nodeId: string, signal: AbortSignal): Promise<AttentionItem[]>
+  // The inbox asks every source again whenever an agent session changes state. A source whose rows
+  // don't come from sessions, and which invalidates its own `['attention', id]` key when they
+  // change, sets this to stay out of that round.
+  refreshesItself?: boolean
   // The owner read these `info` rows with the bell's "Mark all read". The inbox hides them at once from
   // a set that lives only as long as the window, so a source whose node keeps the row has to clear it
   // there too, or the row returns in the next window or after a node switch. Absent means the row is

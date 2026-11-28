@@ -95,7 +95,8 @@ const envelope = { v: z.literal(BROWSER_BRIDGE_PROTOCOL_VERSION), id: requestId 
 // The parts of an agents plugin turn the sidebar sends, in that plugin's shape (`AgentInputPart`), so
 // the host passes them on unchanged. Captured page context is a `context` part, which the Node hands
 // the agent inside an escaped block, so page text can't read as the person's own words. A screenshot
-// is an `image` part naming an attachment this task already holds.
+// or an attached picture is an `image` part, and any other attached file an `attachment` part, each
+// naming an attachment this task already holds.
 const bridgeInputPartSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('text'), text: z.string().min(1).max(TURN_TEXT_MAX_CHARS) }),
   z.strictObject({
@@ -112,6 +113,7 @@ const bridgeInputPartSchema = z.discriminatedUnion('type', [
     attachmentId: rowId,
     alt: z.string().max(1_000).optional(),
   }),
+  z.strictObject({ type: z.literal('attachment'), attachmentId: rowId }),
 ])
 export type BridgeInputPart = z.infer<typeof bridgeInputPartSchema>
 
@@ -129,7 +131,8 @@ const turnInputSchema = z
     'Too much context.',
   )
   .refine(
-    (input) => input.filter((part) => part.type === 'image').length <= TURN_MAX_ATTACHMENTS,
+    (input) =>
+      input.filter((part) => part.type === 'image' || part.type === 'attachment').length <= TURN_MAX_ATTACHMENTS,
     'Too many attachments.',
   )
 
@@ -295,7 +298,12 @@ export const bridgeRequestSchema = z.discriminatedUnion('op', [
     nodeId,
     taskId: rowId,
     filename: z.string().min(1).max(200),
-    mediaType: z.enum(['image/png', 'image/jpeg']),
+    // Any type: the Node reads the bytes and decides what it accepts. Only the shape is checked here,
+    // because the host writes it into a multipart header unescaped.
+    mediaType: z
+      .string()
+      .max(200)
+      .regex(/^[\w.+-]+\/[\w.+-]+$/),
     data: z.string().min(1).max(ATTACHMENT_MAX_BASE64_CHARS),
   }),
   z.strictObject({ ...envelope, op: z.literal('attachment.read'), nodeId, taskId: rowId, attachmentId: rowId }),
@@ -316,6 +324,7 @@ export const bridgeRequestSchema = z.discriminatedUnion('op', [
     identifier: z.string().min(1).max(300),
     connectionId: rowId,
     projectId: rowId,
+    skipSetup: z.boolean().optional(),
     key: operationKey,
   }),
   // Project site associations (docs/browser-extension/project-sites.md). The list is read whole, so the

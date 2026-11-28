@@ -375,6 +375,21 @@ export type AgentSubagent = {
  *  harness that only learns the model at completion does not wipe the title it reported at spawn. */
 export type AgentSubagentUpdate = Partial<Omit<AgentSubagent, 'id' | 'startedAt' | 'updatedAt'>> & { id: string }
 
+/** One finished turn of a session spawned under another, from its turn facts. Counts stand alone per
+ *  turn, and a count the harness never reported is 0, so a turn with no tokens has only its reported cost. */
+export type AgentSpawnedTurn = {
+  sessionId: string
+  turnId: string
+  provider: string
+  model: string | null
+  completedAt: number
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  reportedCostUsd: number | null
+}
+
 export type AgentArtifact = {
   id: string
   sessionId: string

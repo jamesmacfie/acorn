@@ -36,6 +36,7 @@ vi.mock('@acorn/plugin-api/client', async (original) => ({
 }))
 
 const { default: AgentTranscript } = await import('./AgentTranscript')
+const { clearReadingPlaces, rememberReadingPlace } = await import('./readingPlaceStore')
 
 class TestResizeObserver {
   observe() {}
@@ -261,6 +262,8 @@ describe('a long transcript', () => {
   const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.ui-timeline-turn')]
   const earlier = (host: HTMLElement) =>
     [...host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Show earlier'))
+  // A view opens on its newest turns and grows to the whole page over the frames that follow.
+  const grown = (host: HTMLElement, count = PAGE) => vi.waitFor(() => expect(rows(host)).toHaveLength(count))
 
   const mount = (
     snapshot: () => AgentSessionSnapshot,
@@ -294,22 +297,39 @@ describe('a long transcript', () => {
     return host
   }
 
-  it('draws the newest page, says how many cards it hides, and numbers each in the whole session', () => {
+  it('draws the newest page, says how many cards it hides, and numbers each in the whole session', async () => {
     const host = mount(() => snapshotOf('s1', 1000))
-    expect(rows(host)).toHaveLength(PAGE)
+    await grown(host)
     expect(rows(host)[0]?.dataset.turn).toBe('e801')
     expect(rows(host)[0]?.getAttribute('aria-posinset')).toBe('801')
     expect(rows(host)[0]?.getAttribute('aria-setsize')).toBe('1000')
     expect(earlier(host)?.textContent).toBe('Show earlier (800)')
   })
 
-  it('starts another session on its own newest page, however far back the reader went in this one', () => {
+  it('opens on its newest turns and draws the rest of the page in the frames after, unless the reader was further back', async () => {
+    const host = mount(() => snapshotOf('s1', 1000))
+    expect(rows(host)).toHaveLength(40)
+    expect(rows(host)[0]?.dataset.turn).toBe('e961')
+    expect(rows(host)[0]?.getAttribute('aria-posinset')).toBe('961')
+    await grown(host)
+    expect(rows(host)[0]?.dataset.turn).toBe('e801')
+
+    rememberReadingPlace('s2', { at: 'turn', key: 'e850', index: 49, offset: 0 })
+    try {
+      expect(rows(mount(() => snapshotOf('s2', 1000)))).toHaveLength(PAGE)
+    } finally {
+      clearReadingPlaces('s2')
+    }
+  })
+
+  it('starts another session on its own newest page, however far back the reader went in this one', async () => {
     const [snapshot, setSnapshot] = createSignal(snapshotOf('s1', 1000))
     const host = mount(snapshot)
+    await grown(host)
     earlier(host)!.click()
     expect(rows(host)).toHaveLength(2 * PAGE)
     setSnapshot(snapshotOf('s2', 900))
-    expect(rows(host)).toHaveLength(PAGE)
+    await grown(host)
     expect(earlier(host)?.textContent).toBe('Show earlier (700)')
   })
 
@@ -347,9 +367,10 @@ describe('a long transcript', () => {
     }
   })
 
-  it('stays on the newest page and says so when the linked event is gone', () => {
+  it('stays on the newest page and says so when the linked event is gone', async () => {
     const [link, setLink] = createSignal<{ seq: number }>()
     const host = mount(() => snapshotOf('s1', 300), { linkedEvent: link })
+    await grown(host)
     setLink({ seq: 301 })
     expect(toast).toHaveBeenCalledWith("That message's history was removed.")
     expect(rows(host)[0]?.dataset.turn).toBe('e101')

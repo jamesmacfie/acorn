@@ -439,15 +439,15 @@ describe('resolveTaskCwd core:worktree-created hook', () => {
     ])
   })
 
-  // A detached HEAD has no branch to adopt, and a null branch means something else entirely: run in
-  // the project root, on whatever the checkout is sitting on.
-  it('refuses a worktree left on a detached HEAD', async () => {
+  // An agent testing older code runs `git checkout <sha>` in its own worktree. The task keeps running
+  // there so its chat can switch back, and keeps its branch, since a null branch means "run in the
+  // project root".
+  it('keeps running a worktree left on a detached HEAD, on the recorded branch', async () => {
     const res = await resolveTaskCwd(t.db, await loadTask(t.db, TASK), checkout)
     git(res.cwd, 'checkout', '--detach')
 
-    await expect(resolveTaskCwd(t.db, await loadTask(t.db, TASK), checkout)).rejects.toThrow(
-      /no longer a live git worktree/,
-    )
+    const again = await resolveTaskCwd(t.db, await loadTask(t.db, TASK), checkout)
+    expect(again).toMatchObject({ cwd: res.cwd, isWorktree: true, created: false })
     expect((await loadTask(t.db, TASK))?.branch).toBe('feat-x')
   })
 

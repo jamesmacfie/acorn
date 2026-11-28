@@ -1,7 +1,8 @@
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { createQuery } from '@tanstack/solid-query'
 import type { AgentRuntimeState, AgentTurn } from '../../contract/wire.ts'
-import { Button, Card, IconButton, Inline, Section, Stack, Text, Textarea } from '@acorn/plugin-api/ui'
+import type { PendingTurn } from './pendingTurns'
+import { Button, Card, IconButton, Inline, Section, Spinner, Stack, Text, Textarea } from '@acorn/plugin-api/ui'
 import { clientEvents, createWorkspaceWords } from '@acorn/plugin-api/client'
 import { agentConcurrencyOptions } from '../settings/concurrencyClient'
 import AgentAttachmentCard from '../sessions/AgentAttachmentCard'
@@ -22,13 +23,17 @@ export default function QueuedAgentTurns(props: {
   runtimeState: AgentRuntimeState
   turns: AgentTurn[]
   steerable?: boolean
+  /** Sent while the agent was busy and not answered yet, drawn after the queue (./pendingTurns.ts). */
+  sent?: readonly PendingTurn[]
+  /** Turns an idle send is still drawing in the transcript, left out here until it lands there. */
+  claimed?: ReadonlySet<string>
   onChanged(): void | Promise<unknown>
   onError(message: string): void
 }) {
   const words = createWorkspaceWords()
   const queued = createMemo(() =>
     props.turns
-      .filter((turn) => turn.status === 'queued' || turn.status === 'steering')
+      .filter((turn) => (turn.status === 'queued' || turn.status === 'steering') && !props.claimed?.has(turn.id))
       .sort((a, b) => a.ordinal - b.ordinal),
   )
   // Rows this view saw steering. One that comes back `queued` missed: its turn ended first. A steered
@@ -90,8 +95,8 @@ export default function QueuedAgentTurns(props: {
   }
 
   return (
-    <Show when={queued().length}>
-      <Section label="Queued follow-ups" count={queued().length}>
+    <Show when={queued().length || props.sent?.length}>
+      <Section label="Queued follow-ups" count={queued().length + (props.sent?.length ?? 0)}>
         <Stack gap="row">
           <Show when={queued().some((turn) => turn.status === 'queued')}>
             <Inline wrap>
@@ -242,6 +247,26 @@ export default function QueuedAgentTurns(props: {
                       />
                     </Inline>
                   </Show>
+                </Stack>
+              </Card>
+            )}
+          </For>
+          <For each={props.sent}>
+            {(entry) => (
+              <Card pad="sm">
+                <Stack gap="row">
+                  <Show when={entry.text}>
+                    <Text wrap>{entry.text}</Text>
+                  </Show>
+                  <Show when={entry.attachments.length}>
+                    <Text emphasis="muted" wrap>
+                      {entry.attachments.map((attachment) => attachment.filename).join(', ')}
+                    </Text>
+                  </Show>
+                  <Inline>
+                    <Spinner size="sm" />
+                    <Text emphasis="muted">Sending…</Text>
+                  </Inline>
                 </Stack>
               </Card>
             )}

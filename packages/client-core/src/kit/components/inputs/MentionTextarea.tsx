@@ -132,6 +132,11 @@ export default function MentionTextarea(props: MentionTextareaProps) {
   let field: HTMLTextAreaElement | undefined
   let mirror: HTMLPreElement | undefined
   const segments = createMemo(() => props.segments?.(props.value) ?? null)
+  // After an edit in the middle of a draft, WebKit lays the field out again from the edited line
+  // down. A word that fits on the line above after a typo is deleted stays where it was, the mirror
+  // moves it up, and the caret then sits a word away from the text. Each edit flips the field
+  // between two wrap modes that break lines the same way, which makes WebKit lay it out in full.
+  const [rewrap, setRewrap] = createSignal(false)
 
   const putCaret = (at: number) => {
     field?.focus()
@@ -180,7 +185,12 @@ export default function MentionTextarea(props: MentionTextareaProps) {
   const overlay = children(() => props.overlay)
 
   return (
-    <div class="ui-mentionfield" data-mirrored={segments() ? '' : undefined} data-tone={props.tone}>
+    <div
+      class="ui-mentionfield"
+      data-mirrored={segments() ? '' : undefined}
+      data-rewrap={rewrap() ? '' : undefined}
+      data-tone={props.tone}
+    >
       <Show when={overlay()}>
         <div class="ui-mentionfield-overlay">{overlay()}</div>
       </Show>
@@ -240,6 +250,8 @@ export default function MentionTextarea(props: MentionTextareaProps) {
         onPress={sync}
         onInput={(value) => {
           props.onInput(value)
+          // Without a mirror there is nothing for the field to disagree with.
+          if (segments()) setRewrap((flipped) => !flipped)
           update(value, field?.selectionStart ?? value.length)
         }}
         onPaste={(event) => {

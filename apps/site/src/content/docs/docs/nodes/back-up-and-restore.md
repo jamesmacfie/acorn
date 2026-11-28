@@ -7,7 +7,7 @@ sources:
   - packages/node-core/src/server/storage/backup.ts
   - packages/client-core/src/features/settings/SecuritySettings.tsx
   - scripts/verify-backup.mjs
-checked: '8e31dd3dc'
+checked: '16e0211b0'
 ---
 
 A backup saves a Node's databases to one file on the Node's machine: your workspaces, projects, tasks,

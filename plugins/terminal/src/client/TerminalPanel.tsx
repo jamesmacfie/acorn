@@ -40,13 +40,11 @@ export default function TerminalPanel(props: { onClose: () => void; task: Task |
   createEffect(() => document.documentElement.style.setProperty('--term-drawer-h', `${height()}px`))
   onCleanup(() => document.documentElement.style.removeProperty('--term-drawer-h'))
 
-  // The drawer grows upward, so a downward drag shrinks it: hence the inverted delta and `invert`
-  // for the keyboard. Height and its pref stay here; the hook owns the drag and the keys this
-  // handle never had.
+  // The drawer grows upward, so a downward drag or ArrowDown shrinks it: hence the subtracted
+  // delta. Height and its pref stay here; the hook owns the drag and the keys.
   const drawerDrag = createSplitDrag({
     axis: 'y',
     label: 'Resize terminal drawer',
-    invert: true,
     onStart: () => {
       dragStartHeight = height()
     },

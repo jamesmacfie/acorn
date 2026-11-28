@@ -45,7 +45,10 @@ describe('claudeHarness session metadata', () => {
     expect(meta('delegated').systemPrompt).toEqual({ append: attendanceInstructions('supervised') })
     expect(meta('interactive').systemPrompt).toBeUndefined()
     expect(meta('interactive').claudeCode).toEqual({
-      emitRawSDKMessages: [{ type: 'system', subtype: 'task_notification' }],
+      emitRawSDKMessages: [
+        { type: 'system', subtype: 'task_notification' },
+        { type: 'system', subtype: 'session_state_changed' },
+      ],
       options: {
         settings: { autoContinueAtUsageLimit: false, permissions: { allow: [`Read(/${toolOutputDir('t1')}/**)`] } },
       },
@@ -75,7 +78,10 @@ describe('claudeHarness session metadata', () => {
     )
     expect(sent.systemPrompt).toEqual({ append: 'Stored memory.' })
     expect(sent.claudeCode).toEqual({
-      emitRawSDKMessages: [{ type: 'system', subtype: 'task_notification' }],
+      emitRawSDKMessages: [
+        { type: 'system', subtype: 'task_notification' },
+        { type: 'system', subtype: 'session_state_changed' },
+      ],
       options: {
         settings: {
           autoContinueAtUsageLimit: false,

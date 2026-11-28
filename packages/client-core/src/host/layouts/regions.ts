@@ -37,6 +37,9 @@ export type LayoutProps = {
    *  shows the detail when it changes to a new key. Absent for a pane with no selection to report,
    *  which stays on the list until someone presses **Show detail**. */
   selection?: string | null
+  /** `list-detail` only. Which list `selection` belongs to. A key that changes with the scope doesn't
+   *  show the detail, because nobody picked it. */
+  selectionScope?: string
   /** `tabs` only. The bar, in order; each entry has a `panel:<id>` region. */
   tabs?: readonly { id: string; label: string }[]
   /** `wizard` only. The host draws the indicator from these and the back and next controls. */

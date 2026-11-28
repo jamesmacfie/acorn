@@ -53,18 +53,8 @@ The phases left these device checks that the checklist doesn't name. Do them in 
 
 These were seen during the phases, mostly in Chromium at 390 by 844, and left alone:
 
-- With the keyboard up, the agent composer is about 280 pixels tall and the transcript nearly disappears.
-  Trimming the composer's notice and hint lines on a phone would give the transcript room.
-- The agent pane's header row overflows sideways at 390 pixels and cuts off the usage chip.
-- A pane that opens on its detail shows two back arrows stacked at the top: the phone's own, back to the
-  task list, and the layout's **Back**, back to the list.
-- In Git, switching to a tab that remembers a selection can push that tab's detail, because the selection
-  key changed.
 - HTTP's results take two taps, because a loaded plugin's pane can't report a selection, so the layout
   keeps the list and offers **Show detail**.
-- The drawer grip's arrow keys run backwards: ArrowUp shrinks the drawer. `createSplitDrag` flips the
-  key for `invert`, and the drawer's `onDelta` subtracts the delta again.
-- The phone can't forget a plugin trust decision. A denial stays until the site's storage is cleared.
 
 ## Check what nobody walked
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, isAbsolute, join } from 'node:path'
+import { expandHome } from './homePath'
 import { and, asc, eq, max, sql } from 'drizzle-orm'
 import type { ProjectRepository } from '@acorn/protocol/api.ts'
 import type { AppDatabase } from '../db'
@@ -293,6 +294,7 @@ export async function createProject(
   if (input.workspaceId !== undefined && nodeWorkspacesMode(db, ownerId) === 'off') {
     return { ok: false, code: 'workspaces_off', reason: WORKSPACES_OFF_MESSAGE }
   }
+  input = { ...input, path: expandHome(input.path) }
   if (!isAbsolute(input.path)) return { ok: false, reason: 'Path must be absolute.' }
   if (!isDir(input.path)) return { ok: false, reason: 'Directory does not exist.' }
 
@@ -450,14 +452,15 @@ export async function patchProject(
   if (patch.path !== undefined) {
     // Mapping a folder onto a project with no path yet (the "clone or pick folder" affordance for
     // a deferred GitHub import). Same checks as createProject, then a facet probe.
-    if (!isAbsolute(patch.path)) return { ok: false, reason: 'Path must be absolute.' }
-    if (!isDir(patch.path)) return { ok: false, reason: 'Directory does not exist.' }
-    const alreadyMapped = await projectAtPath(db, patch.path, id)
+    const path = expandHome(patch.path)
+    if (!isAbsolute(path)) return { ok: false, reason: 'Path must be absolute.' }
+    if (!isDir(path)) return { ok: false, reason: 'Directory does not exist.' }
+    const alreadyMapped = await projectAtPath(db, path, id)
     if (alreadyMapped) return { ok: false, reason: 'Another project already uses that path.' }
-    set.path = patch.path
+    set.path = path
     // Trust covers the folder the owner reviewed. A plugin's request through this route looks like the
     // owner's own, so every move waits for a device to trust the new folder.
-    if (patch.path !== project.path && !(firstFolderKeepsTrust && project.path === null)) set.trusted = false
+    if (path !== project.path && !(firstFolderKeepsTrust && project.path === null)) set.trusted = false
   }
   if (Object.keys(set).length === 0) return { ok: true, project }
   db.transaction((tx) => {

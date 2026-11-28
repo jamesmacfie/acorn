@@ -72,6 +72,12 @@ names the Bash call by `tool_use_id`, so the driver settles that card. Claude al
 its own to tell the model, which streams into the transcript as ordinary assistant text outside any
 Acorn turn.
 
+The session asks for `session_state_changed` too. Claude sends `running` when it starts that turn of
+its own and `idle` when it ends. With no Acorn prompt in flight, the driver passes these on as
+`provider_activity`. If no Acorn turn is running, the runtime records the session as `working`, then
+`ready`. A message queued meanwhile waits for `ready`, and **Stop** interrupts Claude. That work
+still belongs to no Acorn turn, so its events carry no turn and its cost counts toward no turn.
+
 `ClaudeBackgroundCommands` in `claudeBackgroundCommands.ts` reads the output file once a second and
 appends what's new to the card, attributed to the turn the command started in. It reads a file only
 when its real path is inside `claude-<uid>` under `CLAUDE_CODE_TMPDIR` or `/tmp`, opens it read-only

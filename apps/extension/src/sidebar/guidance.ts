@@ -28,7 +28,8 @@ export function errorGuidance(error: CallError): string {
     case 'incompatible':
       return `${error.message} Update whichever side is older.`
     case 'node_unreachable':
-      return 'The Node is not answering. Check that it is running and reachable, then retry.'
+      // The bridge's own words say what failed, such as a timeout or a refused connection.
+      return `The Node is not answering. Check that it is running and reachable, then retry. ${error.message}`.trim()
     case 'pairing_required':
       return 'This browser has no credential for that Node. Forget it and pair again.'
     case 'host_unavailable':

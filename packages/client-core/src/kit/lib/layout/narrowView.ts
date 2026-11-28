@@ -36,16 +36,20 @@ export function offerNarrowBack(step: () => void): void {
  *
  * A key that changes to a new value shows the detail, which is the person picking a row. A key that
  * goes null leaves the view alone, because Back is what returns to the list and it leaves the
- * selection where it was. A caller with no selection passes `undefined`, and the view only moves
- * when asked.
+ * selection where it was. A key that changes along with `scope` is another list's remembered pick,
+ * such as a tab switch, and leaves the view alone too. A caller with no selection passes `undefined`,
+ * and the view only moves when asked.
  */
-export function createNarrowView(selection: Accessor<string | null | undefined>) {
+export function createNarrowView(
+  selection: Accessor<string | null | undefined>,
+  scope: Accessor<string | undefined> = () => undefined,
+) {
   const [view, setView] = createSignal<NarrowView>(typeof selection() === 'string' ? 'detail' : 'list')
   createEffect(
     on(
-      selection,
-      (key) => {
-        if (typeof key === 'string') setView('detail')
+      [selection, scope],
+      ([key, at], previous) => {
+        if (typeof key === 'string' && previous?.[1] === at) setView('detail')
       },
       { defer: true },
     ),

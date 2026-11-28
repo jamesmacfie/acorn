@@ -143,6 +143,7 @@ export function managedAgentsBridge(
     removeAttachment: (attachmentId) => guarded(() => runtime.attachments.removeUnreferenced(attachmentId)),
     attachmentContent: (attachmentId) => guarded(() => runtime.attachments.read(attachmentId)),
     artifacts: (sessionId) => guarded(() => runtime.artifacts.list(sessionId)),
+    spawnedTurns: (sessionId) => guarded(() => runtime.store.spawnedTurns(sessionId)),
     artifact: (artifactId) => guarded(() => runtime.artifacts.get(artifactId)),
     artifactContent: (artifactId) => guarded(() => runtime.artifacts.read(artifactId)),
     // A device needs the durable row so it can select the conversation while the provider connects.

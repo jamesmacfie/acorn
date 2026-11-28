@@ -86,6 +86,10 @@ someone picking a row. A key that goes null leaves the view where it is. **Back*
 without touching the selection, so a second tap on the row that's already selected changes nothing.
 **Show detail** is the way forward from there, and it appears whenever the selection isn't null.
 
+A pane whose list changes under it, such as Git's one list per tab, also reports `selectionScope`, the
+list the key belongs to. A key that changes along with the scope is that list's remembered pick, not a
+new one, so switching tabs leaves the view on the list.
+
 A pane with no `selection` field shows the list, with **Show detail** always offered, so a pane from
 outside the repository works on a phone before its author adds one. A pane that hides the `list`
 region shows the detail alone, with nothing to go back to.

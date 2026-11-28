@@ -175,6 +175,7 @@ export default defineConfig({
         // by path and it has to be one file a thread with almost no filesystem can read. Its own
         // entry rather than a chunk, so its name is stable and `workerFactory.ts` can spell it.
         'archive-worker': resolve(import.meta.dirname, '../../packages/node-core/src/server/plugins/archiveWorker.ts'),
+        'proc-worker': resolve(import.meta.dirname, '../../packages/node-core/src/server/core/procWorker.ts'),
         pluginWorker: resolve(import.meta.dirname, 'src/plugins/pluginWorker.js'),
       },
       external: (id: string) =>

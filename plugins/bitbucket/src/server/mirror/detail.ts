@@ -300,7 +300,7 @@ export async function refreshPullRequest(
       .onConflictDoUpdate({ target: [syncState.connectionId, syncState.resource], set: { fetchedAt: now } }),
   ])
 
-  emit('pr-synced', pullRequestPayload(key.repository, key.number))
+  emit('pr-synced', { ...pullRequestPayload(key.repository, key.number), headSha })
   const before = new Map(previous.map((row) => [`${row.key}@${row.commitSha}`, row.status]))
   if (
     statusRows.length !== before.size ||

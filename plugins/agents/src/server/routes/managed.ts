@@ -24,6 +24,7 @@ import type {
   AgentEventPage,
   AgentAttachment,
   AgentArtifact,
+  AgentSpawnedTurn,
   AgentBackgroundCommand,
   AgentDeleteResult,
   AgentFootprint,
@@ -93,6 +94,7 @@ export type ManagedAgentsBridge = {
   removeAttachment(attachmentId: string): Promise<boolean>
   attachmentContent(attachmentId: string): Promise<{ attachment: AgentAttachment; bytes: Uint8Array } | null>
   artifacts(sessionId: string): Promise<AgentArtifact[]>
+  spawnedTurns(sessionId: string): Promise<AgentSpawnedTurn[]>
   artifact(artifactId: string): Promise<AgentArtifact | null>
   artifactContent(artifactId: string): Promise<{ artifact: AgentArtifact; bytes: Uint8Array } | null>
   createSession(input: CreateAgentSessionInput, idempotencyKey?: string): Promise<AgentSession>
@@ -434,6 +436,9 @@ export const managedAgents = new Hono<AppEnv>()
   )
   .get('/sessions/:sessionId/artifacts', (c) =>
     viaBridge(c, MANAGED_AGENTS, (bridge) => bridge.artifacts(c.req.param('sessionId'))),
+  )
+  .get('/sessions/:sessionId/spawned-turns', (c) =>
+    viaBridge(c, MANAGED_AGENTS, (bridge) => bridge.spawnedTurns(c.req.param('sessionId'))),
   )
   .get('/artifacts/:artifactId', (c) =>
     viaBridge(c, MANAGED_AGENTS, async (bridge) => {

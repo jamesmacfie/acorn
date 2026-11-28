@@ -216,12 +216,13 @@ describe('the conversation in a pane region', () => {
     }
 
     await managedAgentStore.loadSnapshot(long.id)
-    const first = page()
-    expect(first).toEqual({ rows: 200, first: 'long 51', earlier: 'Show earlier (50)' })
+    // The page grows to its full size over the frames after the opening one.
+    const first = { rows: 200, first: 'long 51', earlier: 'Show earlier (50)' }
+    await vi.waitFor(() => expect(page()).toEqual(first))
     setSelected(SESSION)
     await vi.waitFor(() => expect(host.textContent).toContain('hello'))
     setSelected(long.id)
-    expect(page()).toEqual(first)
+    await vi.waitFor(() => expect(page()).toEqual(first))
   })
 
   it('changes conversations when a workflow pane selects another step', async () => {
@@ -256,5 +257,57 @@ describe('the conversation in a pane region', () => {
     setStep('step-2')
     await vi.waitFor(() => expect(host.textContent).toContain('step two'))
     expect(host.textContent).not.toContain('hello')
+  })
+})
+
+// A sent message shows as a pending card at once, and its own message card replaces it, never both.
+describe('a message sent to an idle agent', () => {
+  it('draws a pending card that its message card replaces, with no second copy', async () => {
+    const { addPendingTurn, settlePendingTurn } = await import('../composer/pendingTurns')
+    const { composerDraftKey } = await import('../composer/composerDraftStorage')
+    managedAgentStore.upsertSession(session)
+    const host = draw()
+    await managedAgentStore.loadSnapshot(SESSION)
+    const key = addPendingTurn({
+      draftKey: composerDraftKey(null, SESSION),
+      text: 'ask the agent',
+      attachments: [],
+      queued: false,
+      baselineSeq: 1,
+    })
+    await Promise.resolve()
+    const copies = () => host.textContent?.split('ask the agent').length - 1
+    expect(host.textContent).toContain('Sending…')
+    expect(copies()).toBe(1)
+
+    // The Node answers with a queued turn, which the strip leaves to the transcript.
+    const turn = { id: 'turn-1', sessionId: SESSION, status: 'queued', ordinal: 0, input: [] }
+    settlePendingTurn(key, 'turn-1')
+    managedAgentStore.upsertTurn(turn as never)
+    await Promise.resolve()
+    expect(host.textContent).toContain('Sending…')
+
+    snapshotsById[SESSION] = {
+      ...snapshot,
+      session: { ...session, lastEventSeq: 2 },
+      turns: [{ ...turn, status: 'active' }],
+      events: [
+        ...snapshot.events,
+        {
+          id: 'e2',
+          sessionId: SESSION,
+          turnId: 'turn-1',
+          seq: 2,
+          schemaVersion: 1,
+          event: { type: 'user_message', text: 'ask the agent' },
+          searchText: null,
+          createdAt: 2,
+        },
+      ],
+    } as unknown as AgentSessionSnapshot
+    await managedAgentStore.loadSnapshot(SESSION)
+    await Promise.resolve()
+    expect(host.textContent).not.toContain('Sending…')
+    expect(copies()).toBe(1)
   })
 })

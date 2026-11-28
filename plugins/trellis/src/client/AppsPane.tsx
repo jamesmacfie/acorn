@@ -16,18 +16,11 @@ import {
   ToggleButton,
   Toolbar,
 } from '@acorn/plugin-api/ui'
-import {
-  activeNodeId,
-  allProjects,
-  clientCapability,
-  formatRelativeTime,
-  readJson,
-  type Task,
-} from '@acorn/plugin-api/client'
-import { AGENTS_CONVERSATION } from '@acorn/plugin-agents/contract/conversation.ts'
-import { appRoute, type AppListing, type AppSummary } from '../shared/api'
+import { activeNodeId, allProjects, clientCapability, formatRelativeTime, type Task } from '@acorn/plugin-api/client'
+import { AGENTS_CONVERSATION, type AgentConversationSurface } from '@acorn/plugin-agents/contract/conversation.ts'
+import type { AppListing } from '../shared/api'
 import { appById, taskApps } from './appsStore'
-import { Revision, revisionFilesOptions } from './AppToolCard'
+import { appSummaryOptions, Revision, revisionFilesOptions } from './AppToolCard'
 import { startEditingSession } from './editingSession'
 import { PublishButton } from './PublishButton'
 import type { AppsPaneModel } from './paneContribution'
@@ -123,16 +116,24 @@ export function AppDetail(props: { task: Task; model: AppsPaneModel }) {
   )
 }
 
+// Outside the component, so a cached session's entry doesn't keep this pane alive
+// (docs/caching.md § Renderer query cache).
+const sessionOpenOptions = (
+  surface: AgentConversationSurface | undefined,
+  nodeId: string,
+  sessionId: string | null | undefined,
+) => ({
+  queryKey: ['trellis-session-open', nodeId, sessionId],
+  queryFn: () => surface!.sessionOpen(sessionId!),
+  enabled: !!surface && !!sessionId,
+})
+
 /** The building session's conversation, or a way to start one that knows the app. */
 function EditingConversation(props: { task: Task; app: () => AppListing }) {
   const surface = clientCapability(AGENTS_CONVERSATION)
   const nodeId = activeNodeId() ?? ''
   const queryClient = useQueryClient()
-  const open = createQuery(() => ({
-    queryKey: ['trellis-session-open', nodeId, props.app().sessionId],
-    queryFn: () => surface!.sessionOpen(props.app().sessionId!),
-    enabled: !!surface && !!props.app().sessionId,
-  }))
+  const open = createQuery(() => sessionOpenOptions(surface, nodeId, props.app().sessionId))
   const [starting, setStarting] = createSignal(false)
   const [error, setError] = createSignal('')
 
@@ -187,10 +188,7 @@ function EditingConversation(props: { task: Task; app: () => AppListing }) {
 /** An archived task's app: its revisions and their programs, read only, never run. */
 function ArchivedApp(props: { app: AppListing }) {
   const nodeId = activeNodeId() ?? ''
-  const summary = createQuery(() => ({
-    queryKey: ['trellis-app', nodeId, props.app.appId],
-    queryFn: () => readJson<AppSummary>(appRoute(props.app.appId), { nodeId }),
-  }))
+  const summary = createQuery(() => appSummaryOptions(nodeId, props.app.appId))
   return (
     <>
       <Toolbar ariaLabel="App">

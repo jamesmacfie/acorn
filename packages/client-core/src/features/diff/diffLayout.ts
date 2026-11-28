@@ -228,6 +228,10 @@ export function createDiffLayout(props: {
   let builtMode: ViewMode | null = null
   const author = createScrollAuthor()
   let lastReader = -Infinity
+  // A place this surface was sent to, such as a revealed line, and how far below the scroller's top it
+  // sits. While set, a geometry change keeps it there instead of the place at the top, so blocks
+  // measured between the top and the line cannot push the line away. The reader's own input ends it.
+  let held: { place: DiffReadingPlace; offset: number } | null = null
   const counts = { corrections: 0, maxPixels: 0, maxDrift: 0, substituted: 0 }
 
   const effective = (projection: Projection, block: DiffDynamicBlock) => {
@@ -283,20 +287,29 @@ export function createDiffLayout(props: {
     setScrollTop(element.scrollTop)
   }
 
-  const correct = (element: HTMLElement, place: DiffReadingPlace, projection: Projection) => {
+  const correct = (element: HTMLElement, place: DiffReadingPlace, projection: Projection, offset = 0) => {
     const found = resolve(projection, place)
     if (!found) return
     if (found.substituted) counts.substituted += 1
+    const target = Math.max(0, found.top - offset)
     const before = element.scrollTop
-    const moved = Math.abs(found.top - before)
+    const moved = Math.abs(target - before)
     if (moved < 0.5) return
-    write(element, found.top)
+    write(element, target)
     counts.corrections += 1
     counts.maxPixels = Math.max(counts.maxPixels, moved)
     // How far the browser left the reader from the place. A clamp against the end of the document is
     // not drift: there is no scrolling further.
-    if (found.top <= element.scrollHeight - element.clientHeight)
-      counts.maxDrift = Math.max(counts.maxDrift, Math.abs(element.scrollTop - found.top))
+    if (target <= element.scrollHeight - element.clientHeight)
+      counts.maxDrift = Math.max(counts.maxDrift, Math.abs(element.scrollTop - target))
+  }
+
+  /** The place a geometry change must keep still: the held one, or whatever is at the top. */
+  const anchor = (projection: Projection, element: HTMLElement | undefined) => {
+    if (!element || !projection.items.length) return null
+    if (held) return held
+    const place = capture(projection, element.scrollTop)
+    return place && { place, offset: 0 }
   }
 
   // --- The index --------------------------------------------------------------------------------
@@ -305,7 +318,7 @@ export function createDiffLayout(props: {
     // Only within one projection. A change of projection swaps the scroller, and restoring a place
     // across it is the scroll restoration's decision (`createDiffScrollRestoration`).
     const element = builtMode === mode ? props.scrollEl() : undefined
-    const place = element && projection.items.length ? capture(projection, element.scrollTop) : null
+    const kept = anchor(projection, element)
     const keys = new Map<string, number>()
     items.forEach((item, at) => keys.set(item.key, at))
     for (const [key, list] of projection.lists) {
@@ -323,7 +336,7 @@ export function createDiffLayout(props: {
       },
     )
     syncCanvas(projection)
-    if (place && element) correct(element, place, projection)
+    if (kept && element) correct(element, kept.place, projection, kept.offset)
   }
 
   /** The projection on screen, built for the current items. Rebuilt lazily, on the first read after
@@ -363,12 +376,12 @@ export function createDiffLayout(props: {
   const applyGeometry = (change: (projection: Projection) => boolean) => {
     const projection = current()
     const element = props.scrollEl()
-    const place = element && projection.items.length ? capture(projection, element.scrollTop) : null
+    const kept = anchor(projection, element)
     if (!change(projection)) return
     syncCanvas(projection)
     batch(() => {
       setVersion((value) => value + 1)
-      if (place && element) correct(element, place, projection)
+      if (kept && element) correct(element, kept.place, projection, kept.offset)
     })
   }
 
@@ -471,8 +484,6 @@ export function createDiffLayout(props: {
     },
     /** Where item `index` starts now. */
     top: (index: number) => untrack(() => current().index.top(index)),
-    /** The pixel offset of a point in an item's code rows, blocks above it included. */
-    offsetOf: (index: number, fixed: number) => untrack(() => current().index.offsetOf({ index, fixed })),
 
     /** Hand over the scroller: its size decides the range and the width bucket. */
     attach: (element: HTMLDivElement) => {
@@ -504,7 +515,10 @@ export function createDiffLayout(props: {
     },
 
     /** The reader touched the scroller: a wheel, a touch, a pointer, a key. */
-    input: author.input,
+    input: () => {
+      held = null
+      author.input()
+    },
     /**
      * A scroll event. Says who moved the view: this surface (`own`), the reader or the momentum of
      * their gesture (`reader`), or neither, such as the browser clamping against a shorter canvas
@@ -516,7 +530,10 @@ export function createDiffLayout(props: {
       if (!author.applying()) {
         const now = Date.now()
         cause = author.fresh() || now - lastReader < DIFF_SCROLL_SETTLE_MS ? 'reader' : 'other'
-        if (cause === 'reader') lastReader = now
+        if (cause === 'reader') {
+          lastReader = now
+          held = null
+        }
       }
       setScrollTop(element.scrollTop)
       return cause
@@ -524,10 +541,12 @@ export function createDiffLayout(props: {
 
     /** Move to an offset, as this surface's own scroll: a file or a match the reader asked for. */
     scrollToOffset: (top: number) => {
+      held = null
       const element = scrollEl()
       if (element) write(element, Math.max(0, top))
     },
     scrollToIndex: (index: number) => {
+      held = null
       const element = scrollEl()
       if (element)
         write(
@@ -539,6 +558,7 @@ export function createDiffLayout(props: {
     place: (): DiffReadingPlace | null => untrack(() => capture(current(), scrollTop())),
     /** Go to a remembered place. False when there is nothing to lay it out against yet. */
     goTo: (place: DiffReadingPlace): boolean => {
+      held = null
       const element = scrollEl()
       const projection = untrack(current)
       if (!element || !projection.items.length) return false
@@ -548,8 +568,24 @@ export function createDiffLayout(props: {
       write(element, found.top)
       return true
     },
+    /**
+     * Put `fixed` pixels into item `index`'s code rows in the middle of the scroller, and keep it there
+     * while the blocks above it are measured, until the reader scrolls or something else moves the view.
+     */
+    reveal: (index: number, fixed: number) => {
+      const element = scrollEl()
+      const projection = untrack(current)
+      const item = projection.items[index]
+      if (!element || !item) return
+      const place: DiffReadingPlace = { at: 'row', key: item.key, path: item.file.path, index, fixed }
+      const found = resolve(projection, place)
+      if (!found) return
+      held = { place, offset: element.clientHeight / 2 }
+      write(element, Math.max(0, found.top - held.offset))
+    },
     /** Forget every measured height: a different document. */
     reset: () => {
+      held = null
       for (const projection of Object.values(projections)) {
         projection.heights.clear()
         projection.lists.clear()

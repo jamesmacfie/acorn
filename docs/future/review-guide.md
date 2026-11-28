@@ -19,20 +19,6 @@ attempt, the guide built into the session's data root and its trust prompt was a
 never started the plugin after two restarts. Find out why, then walk the path, the notes, and the Diff
 tab's marks.
 
-## Land on the revealed line from the wide pane
-
-From the wide Guide pane, a hunk link or **Show in diff** into the pull request pane stops short of its
-line when cards or review threads sit above it. The cause is `DiffPane`'s reveal. The reveal should hold the line in place
-while the blocks above it are measured, the way scroll restoration does. From the column beside the
-diff, the line lands on screen.
-
-## Show marks after a push
-
-When a push makes the pull request's head match the guide's, the Diff tab's marks come back only on the
-next refresh, such as a guide change or a reload. The plugin's `head:changed` handler hears the task's
-own head move, not the pull request's. The fix is to send `plugin:review-guide:changed` when the code
-host reports a new head for the task's change request.
-
 ## Decide on posting a note to the code host
 
 Whether a note can become a review comment on the code host was an open question on October 30, 2026.

@@ -68,7 +68,8 @@ for each [extra account](./accounts.md#plan-usage) too. The built-in CLI probes 
 usage section. The Node probes availability and usage on bounded intervals. Fifteen-minute polling
 and the full refresh action check every harness. The refresh icon beside the harness name probes
 only that harness. The poll is that long because a Claude probe starts the CLI and takes several
-seconds for each account. A read that finds the last snapshot older than fifteen minutes answers
+seconds for each account. It's a client schedule, so a hidden window doesn't poll, and a saturated
+machine stretches it ([under load](../schedules.md#under-load)). A read that finds the last snapshot older than fifteen minutes answers
 with that snapshot at once and probes behind it, then raises `usage-refreshed` so the client reads
 again. Only the first read after the Node starts, and a forced refresh, wait for a probe.
 

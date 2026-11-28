@@ -17,6 +17,8 @@ export const connectionAttention: AttentionSourceContribution = {
   id: CONNECTION_ATTENTION_ID,
   // After the plugin rows: a refused key blocks one provider, a plugin that did not start blocks all of it.
   order: 7,
+  // `watchConnectionChanges` invalidates this source's key on every `connection:changed`.
+  refreshesItself: true,
   fetch: async (nodeId, signal) => {
     const { providers, integrations } = await readJson<IntegrationsResponse>(integrationsRoute, { nodeId, signal })
     const byId = new Map(providers.map((provider) => [provider.id, provider]))

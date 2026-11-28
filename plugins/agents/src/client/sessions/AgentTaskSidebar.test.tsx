@@ -1,4 +1,6 @@
+import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_KEY, AGENT_SESSION_POINT } from '@acorn/protocol/extensionPoints.ts'
 import { requestAnnotations } from '@acorn/plugin-api/ui/host'
@@ -16,6 +18,18 @@ import {
 } from './managedSelection'
 import AgentTaskSidebar from './AgentTaskSidebar'
 import { managedAgentStore } from './managedStore'
+
+// The instants the rows' tooltips formatted, so a case can tell which rows woke.
+const formatted = vi.hoisted(() => [] as number[])
+vi.mock('./eventTime', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./eventTime')>()
+  return {
+    eventTime: (at: number, locale?: string, timeZone?: string) => {
+      formatted.push(at)
+      return real.eventTime(at, locale, timeZone)
+    },
+  }
+})
 
 const taskId = 'task-sidebar'
 const session = (id: string, over: Partial<AgentSession> = {}): AgentSession => ({
@@ -326,5 +340,73 @@ describe('other plugins’ session marks', () => {
     expect(mark.querySelector('.ui-dot')).not.toBeNull()
     expect(mark.textContent).toBe('')
     expect(rowNamed('Plain').querySelector('.annotation-inline')).toBeNull()
+  })
+})
+
+describe('an empty list on a phone', () => {
+  afterEach(() => {
+    dispose?.()
+    dispose = undefined
+    host?.remove()
+    delete document.documentElement.dataset.formFactor
+  })
+
+  // The detail's header holds New, and a phone opens the detail only for a picked session.
+  it('offers New, which starts the default choice', () => {
+    document.documentElement.dataset.formFactor = 'narrow'
+    const choice = { provider: { id: 'claude-code', label: 'Claude Code' } }
+    const createSession = vi.fn()
+    const model = {
+      taskSessions: () => [],
+      providers: () => [],
+      sessionRoster: () => agentSessionRoster([], {}),
+      selectedSessionId: () => null,
+      sessionsLoaded: Promise.resolve([]),
+      choices: () => [choice],
+      creating: () => false,
+      createSession,
+    } as unknown as AgentPaneModel
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } })
+    host = document.createElement('div')
+    document.body.append(host)
+    dispose = render(
+      () => (
+        <QueryClientProvider client={client}>
+          <AgentTaskSidebar task={{ id: taskId, projectId: 'p1', status: 'active' } as never} model={model} />
+        </QueryClientProvider>
+      ),
+      host,
+    )
+    const button = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.startsWith('New '))
+    expect(button?.textContent).toBe('New Claude Code session')
+    button!.click()
+    expect(createSession).toHaveBeenCalledWith(choice)
+  })
+})
+
+describe('a roster change for one session', () => {
+  it('wakes that session’s row and leaves the others asleep', () => {
+    const [sessions, setSessions] = createSignal([
+      session('first', { createdAt: 3 }),
+      session('second', { createdAt: 2 }),
+      session('third', { createdAt: 1 }),
+    ])
+    const model = {
+      taskSessions: sessions,
+      providers: () => [],
+      sessionRoster: () => agentSessionRoster(sessions(), {}),
+      selectedSessionId: () => null,
+      sessionsLoaded: Promise.resolve([]),
+      sessionAction: vi.fn(),
+    } as unknown as AgentPaneModel
+    host = document.createElement('div')
+    document.body.append(host)
+    dispose = render(() => <AgentTaskSidebar task={{ id: taskId } as never} model={model} />, host)
+    formatted.length = 0
+
+    setSessions(([first, second, third]) => [first, { ...second, updatedAt: 99 }, third])
+
+    expect(formatted.length).toBeGreaterThan(0)
+    expect(formatted.filter((at) => at !== 99)).toEqual([])
   })
 })

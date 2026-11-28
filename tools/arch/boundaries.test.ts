@@ -474,14 +474,14 @@ describe('architecture boundaries', () => {
     // configuration controls.
     const CHILD_PROCESS_OK = new Set([
       // Core, and the broker itself.
-      'packages/node-core/src/server/core/proc.ts', // IS the broker
+      'packages/node-core/src/server/core/procSpawn.ts', // the broker's spawn, shared with its worker thread
       'packages/node-core/src/server/storage/archive.ts', // bounded git archive
       'packages/node-core/src/server/headless.ts', // one-shot agent run, streams stdout as it goes
       'packages/node-core/src/server/mcpRegister.ts', // registers the MCP server with a CLI
       'packages/node-core/src/server/profiles.ts', // probes whether an agent CLI is installed
       'packages/node-core/src/server/core/loginShellPath.ts', // the login-shell PATH probe, once at boot
       'packages/node-core/src/server/transport/listener.ts', // lsof and ps, only when the wanted port is taken
-      'packages/node-core/src/server/telemetry/runtimePressure.ts', // sysctl swap read, once a minute; the broker imports the collector this feeds
+      'packages/node-core/src/server/telemetry/hostPressure.ts', // sysctl swap read, once a minute; the broker imports the collector this feeds
       'packages/node-core/src/server/power.ts', // the keep-awake inhibitor, held open until released or the Node dies
       // The supervised node's own child.
       'packages/custody/src/supervision/serviceHost.ts',
@@ -509,7 +509,7 @@ describe('architecture boundaries', () => {
       ),
     ].sort()
     // Anti-vacuity: the broker itself must always be in the result, or the matcher has stopped matching.
-    expect(importers).toContain('packages/node-core/src/server/core/proc.ts')
+    expect(importers).toContain('packages/node-core/src/server/core/procSpawn.ts')
     expect(importers.filter((f) => !CHILD_PROCESS_OK.has(f))).toEqual([])
   })
 

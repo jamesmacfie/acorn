@@ -101,6 +101,14 @@ function formatWhen(at: number | undefined, now: number): string {
   return `in ${Math.round(delta / (24 * 60 * 60_000))}d`
 }
 
+// Outside the component, so a cached schedule's runs don't keep this page alive
+// (docs/caching.md § Renderer query cache).
+const scheduleRunsOptions = (nodeId: string | null, scheduleId: string | null) => ({
+  queryKey: ['schedule-runs', nodeId, scheduleId],
+  enabled: scheduleId !== null,
+  queryFn: () => readJson<ScheduleRun[]>(scheduleRunsRoute(scheduleId!), { nodeId: nodeId ?? undefined }),
+})
+
 export default function SchedulesSettings(props: { nodeId: string | null }) {
   const qc = useQueryClient()
   const [error, setError] = createSignal('')
@@ -124,11 +132,7 @@ export default function SchedulesSettings(props: { nodeId: string | null }) {
     queryFn: () => readJson<ScheduleTargetsResponse>(scheduleTargetsRoute, { nodeId: nodeId() ?? undefined }),
   }))
 
-  const runs = createQuery(() => ({
-    queryKey: ['schedule-runs', nodeId(), expanded()],
-    enabled: expanded() !== null,
-    queryFn: () => readJson<ScheduleRun[]>(scheduleRunsRoute(expanded()!), { nodeId: nodeId() ?? undefined }),
-  }))
+  const runs = createQuery(() => scheduleRunsOptions(nodeId(), expanded()))
 
   const rows = createMemo(() => schedules.data?.schedules ?? [])
   const paused = () => schedules.data?.paused ?? false

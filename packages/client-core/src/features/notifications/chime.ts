@@ -43,6 +43,7 @@ export type AudioContextLike = {
   currentTime: number
   state?: string
   resume?(): Promise<void>
+  suspend?(): Promise<void>
   destination: unknown
   createOscillator(): {
     frequency: ParamLike
@@ -79,12 +80,35 @@ export function playChime(name: ChimeName, audio: AudioContextLike): void {
 // app ever makes a sound. `resume` is asked for on every play and its refusal ignored, because
 // outside a user gesture the browser says no and the next play — or the gesture below — asks again.
 let context: AudioContextLike | null = null
+// A chime is scheduled on a context the autoplay policy hasn't let start yet.
+let waiting = false
+// A running context holds an audio thread and the output device open, and an open output device
+// keeps an idle Mac awake. So the context runs for a chime and is suspended again.
+const REST_AFTER_MS = 1_000
+let rest: ReturnType<typeof setTimeout> | undefined
+
+function wake(ctx: AudioContextLike): void {
+  const restSoon = () => {
+    clearTimeout(rest)
+    rest = setTimeout(() => void ctx.suspend?.().catch(() => {}), REST_AFTER_MS)
+  }
+  if (ctx.state !== 'suspended') return restSoon()
+  waiting = true
+  // The rest starts once the context runs, so a slow start can't be suspended before it sounds.
+  void ctx
+    .resume?.()
+    .then(() => {
+      waiting = false
+      restSoon()
+    })
+    .catch(() => {})
+}
 
 function audio(): AudioContextLike | null {
   const Ctor = (globalThis as { AudioContext?: new () => AudioContextLike }).AudioContext
   if (!Ctor) return null
   context ??= new Ctor()
-  if (context.state === 'suspended') void context.resume?.().catch(() => {})
+  wake(context)
   return context
 }
 
@@ -92,7 +116,7 @@ function audio(): AudioContextLike | null {
  *  first click or keypress so the first chime after boot sounds rather than warming up in silence. */
 export function initSoundNotices(): () => void {
   const unlock = () => {
-    if (context?.state === 'suspended') void context.resume?.().catch(() => {})
+    if (context && waiting) wake(context)
   }
   document.addEventListener('pointerdown', unlock)
   document.addEventListener('keydown', unlock)

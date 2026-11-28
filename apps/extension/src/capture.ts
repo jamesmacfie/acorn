@@ -3,8 +3,8 @@ import { TURN_MAX_ATTACHMENTS, TURN_MAX_CONTEXTS, type BridgeInputPart } from '@
 import type { BrowserApi, Tab } from './browser'
 
 // Page capture: the link, the selected text, or a screenshot of the tab showing beside the sidebar, or
-// of the tab a right-click came from. A capture stays in the draft, in this browser, until the person
-// sends it. Nothing here talks to the Node.
+// of the tab a right-click came from, and the files the person attached. A capture stays in the draft,
+// in this browser, until the person sends it. Nothing here talks to the Node.
 
 export type CaptureKind = 'link' | 'selection' | 'screenshot'
 
@@ -22,6 +22,14 @@ export type PageCapture =
       byteSize: number
       attachmentId?: string
     })
+  // A file dropped, pasted, or picked. The Node holds it from the moment it's added, so the draft keeps
+  // only its name. `url` is empty and `title` is the file's name.
+  | (CaptureSource & { kind: 'file'; mediaType: string; byteSize: number; attachmentId: string })
+
+// Captures that go to the agent as text, and captures that go as attachments.
+type TextCapture = Extract<PageCapture, { kind: 'link' | 'selection' | 'context' }>
+const isAttachment = (capture: PageCapture): capture is Extract<PageCapture, { kind: 'screenshot' | 'file' }> =>
+  capture.kind === 'screenshot' || capture.kind === 'file'
 
 // The largest screenshot a draft keeps. Drafts live in `storage.local`, which Chrome limits to 10 MiB
 // for the whole extension, and a screenshot is stored as base64, a third larger than its bytes.
@@ -155,14 +163,14 @@ export const screenshotData = (capture: Extract<PageCapture, { kind: 'screenshot
 
 const base64Bytes = (data: string): number => Math.floor((data.length * 3) / 4) - (data.match(/=*$/)?.[0].length ?? 0)
 
-const contextLabel = (capture: Exclude<PageCapture, { kind: 'screenshot' }>): string =>
+const contextLabel = (capture: TextCapture): string =>
   capture.kind === 'link'
     ? `Page: ${capture.title}`
     : capture.kind === 'selection'
       ? `Selected text from ${capture.title}`
       : capture.label
 
-const contextContent = (capture: Exclude<PageCapture, { kind: 'screenshot' }>): string =>
+const contextContent = (capture: TextCapture): string =>
   capture.kind === 'link'
     ? `${capture.title}\n${capture.url}`
     : capture.kind === 'selection'
@@ -171,9 +179,7 @@ const contextContent = (capture: Exclude<PageCapture, { kind: 'screenshot' }>): 
 
 // The context part a link, selection, or handed-off item becomes. The Node hands it to the agent in a block marked as
 // captured material, so page text can't pass for the person's own message.
-function contextPart(
-  capture: Exclude<PageCapture, { kind: 'screenshot' }>,
-): Extract<BridgeInputPart, { type: 'context' }> {
+function contextPart(capture: TextCapture): Extract<BridgeInputPart, { type: 'context' }> {
   return {
     type: 'context',
     contextId: capture.id,
@@ -190,17 +196,17 @@ const utf8Bytes = (text: string): number => new TextEncoder().encode(text).byteL
 // Adds a capture to a draft's list, or says which limit it would pass. The limits are the agents
 // plugin's for one turn, so a draft that holds them can always be sent.
 export function withCapture(captures: readonly PageCapture[], capture: PageCapture): PageCapture[] {
-  if (capture.kind === 'screenshot') {
-    if (capture.byteSize > CAPTURE_IMAGE_MAX_BYTES)
+  if (isAttachment(capture)) {
+    if (capture.kind === 'screenshot' && capture.byteSize > CAPTURE_IMAGE_MAX_BYTES)
       throw new CaptureFailure(
         'limit',
         `This screenshot is ${megabytes(capture.byteSize)}, over the ${megabytes(CAPTURE_IMAGE_MAX_BYTES)} a draft keeps. Make the window smaller and try again.`,
       )
-    if (captures.filter((other) => other.kind === 'screenshot').length >= TURN_MAX_ATTACHMENTS)
-      throw new CaptureFailure('limit', `A message can carry ${TURN_MAX_ATTACHMENTS} screenshots at most.`)
+    if (captures.filter(isAttachment).length >= TURN_MAX_ATTACHMENTS)
+      throw new CaptureFailure('limit', `A message can carry ${TURN_MAX_ATTACHMENTS} screenshots and files at most.`)
     return [...captures, capture]
   }
-  const contexts = [...captures, capture].flatMap((other) => (other.kind === 'screenshot' ? [] : [contextPart(other)]))
+  const contexts = [...captures, capture].flatMap((other) => (isAttachment(other) ? [] : [contextPart(other)]))
   if (contexts.length > TURN_MAX_CONTEXTS)
     throw new CaptureFailure('limit', `A message can carry ${TURN_MAX_CONTEXTS} links and selections at most.`)
   if (contexts.reduce((total, part) => total + utf8Bytes(part.content), 0) > MAX_AGENT_CONTEXT_BYTES)
@@ -214,7 +220,8 @@ export function withCapture(captures: readonly PageCapture[], capture: PageCaptu
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 // The turn the agents plugin receives: the message, each link and selection as context, then each
-// screenshot by the attachment the Node holds for it.
+// screenshot and file by the attachment the Node holds for it. A picture goes as an image and any
+// other file as a plain attachment, as the desktop composer sends them.
 export function turnInput(
   text: string,
   captures: readonly PageCapture[],
@@ -222,8 +229,14 @@ export function turnInput(
 ): BridgeInputPart[] {
   return [
     ...(text ? [{ type: 'text' as const, text }] : []),
-    ...captures.flatMap((capture) => (capture.kind === 'screenshot' ? [] : [contextPart(capture)])),
+    ...captures.flatMap((capture) => (isAttachment(capture) ? [] : [contextPart(capture)])),
     ...captures.flatMap((capture): BridgeInputPart[] => {
+      if (capture.kind === 'file')
+        return [
+          capture.mediaType.startsWith('image/')
+            ? { type: 'image', attachmentId: capture.attachmentId, alt: capture.title.slice(0, 1_000) }
+            : { type: 'attachment', attachmentId: capture.attachmentId },
+        ]
       const attachmentId = capture.kind === 'screenshot' ? attachmentIds.get(capture.id) : undefined
       return attachmentId
         ? [{ type: 'image', attachmentId, alt: `Screenshot of ${capture.title}`.slice(0, 1_000) }]

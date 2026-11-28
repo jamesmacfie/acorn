@@ -40,8 +40,9 @@ export type AgentSessionProjection = {
 // `turnId` is null for an event that belongs to no turn Acorn dispatched, which is why it gates the
 // turn-scoped cases below. A harness can stream after the prompt call it was answering has already
 // returned, as Claude Code does minutes past an `end_turn`. Projecting 'working' from that trailing
-// message strands the session: `turn_completed` is the only event that clears 'working', and it only
-// fires as sendTurn's return value, so nothing is coming.
+// message strands the session: `turn_completed` only fires as sendTurn's return value, so nothing
+// would clear it. A driver that hears the agent's own busy and idle says so instead, and the runtime
+// records that as `session_state` (runtimeEngine.ts, `provider_activity`).
 export function projectAgentEvent(event: AgentNormalizedEvent, turnId: string | null): AgentSessionProjection {
   switch (event.type) {
     case 'session_state':

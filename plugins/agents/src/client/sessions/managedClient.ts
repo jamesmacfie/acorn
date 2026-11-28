@@ -13,6 +13,7 @@ import type {
   AgentSession,
   AgentSessionList,
   AgentSessionSnapshot,
+  AgentSpawnedTurn,
   AgentToolCallRead,
   AgentTurn,
 } from '../../contract/wire.ts'
@@ -118,6 +119,8 @@ export const managedAgentApi = {
       maxResponseBytes: MAX_INLINE_IMAGE_BYTES,
     }),
   artifacts: (sessionId: string) => readJson<AgentArtifact[]>(sessionRoute(sessionId, '/artifacts')),
+  spawnedTurns: (sessionId: string, signal?: AbortSignal) =>
+    readJson<AgentSpawnedTurn[]>(sessionRoute(sessionId, '/spawned-turns'), { signal }),
   artifact: (artifactId: string, options: AgentOrigin = {}) =>
     readJson<AgentArtifact>(`${ROOT}/artifacts/${encodeURIComponent(artifactId)}`, options),
   // Bytes, not a URL. There's no origin the browser could fetch an artifact from: under app:// a

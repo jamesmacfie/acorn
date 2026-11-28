@@ -62,21 +62,22 @@ export function pluginSources(pluginId?: string): { pluginId: string; source: So
 
 /** Save one switch. Read from the device store rather than the query cache, so two quick writes build
  *  on each other instead of the second one undoing the first. Hiding the source on screen takes the
- *  user Home, which is the one place this preference changes what is selected. Resolves whether the
- *  write landed, so a settings switch can show the stored value again when it did not. */
+ *  user Home, unless `stayOnScreen` is set: the rail's own Hide leaves it open, since the palette
+ *  still opens it. Resolves whether the write landed, so a settings switch can show the stored value
+ *  again when it did not. */
 export async function setShownInRail(
   queryClient: QueryClient,
   pluginId: string,
   sourceId: string,
   shown: boolean,
-  options?: SavePrefOptions,
+  options?: SavePrefOptions & { stayOnScreen?: boolean },
 ): Promise<boolean> {
   const next = {
     ...parseRailVisibility(readDevicePrefs()[PrefKeys.railVisibility]),
     [railVisibilityKey(pluginId, sourceId)]: shown,
   }
   const saved = await saveJsonPref(queryClient, PrefKeys.railVisibility, next, options)
-  if (saved && !shown && selectedSource() === sourceId) setSelectedSource(defaultSourceId() ?? null)
+  if (saved && !shown && !options?.stayOnScreen && selectedSource() === sourceId) setSelectedSource(defaultSourceId() ?? null)
   return saved
 }
 

@@ -30,6 +30,7 @@ import type {
   AgentSession,
   AgentSessionList,
   AgentSessionSnapshot,
+  AgentSpawnedTurn,
   AgentSubagent,
   AgentToolCall,
   AgentToolCallRead,
@@ -939,6 +940,40 @@ export class AgentStore {
       .orderBy(asc(schema.agentRequests.createdAt))
       .limit(limit)
     return rows.map(({ request, taskId }) => ({ ...mapAgentRequest(request), taskId }))
+  }
+
+  /** The finished turns of every session spawned under this one, at any depth, including children on
+   *  other tasks. One read per level of the tree, which is a few levels at most. */
+  async spawnedTurns(sessionId: string): Promise<AgentSpawnedTurn[]> {
+    const seen = new Set([sessionId])
+    let level = [sessionId]
+    while (level.length) {
+      const rows = await this.db
+        .select({ id: schema.agentSessions.id })
+        .from(schema.agentSessions)
+        .where(inArray(schema.agentSessions.parentSessionId, level))
+      level = rows.map((row) => row.id).filter((id) => !seen.has(id))
+      for (const id of level) seen.add(id)
+    }
+    seen.delete(sessionId)
+    if (!seen.size) return []
+    const facts = schema.agentTurnFacts
+    return this.db
+      .select({
+        sessionId: facts.sessionId,
+        turnId: facts.turnId,
+        provider: facts.provider,
+        model: facts.model,
+        completedAt: facts.completedAt,
+        inputTokens: facts.inputTokens,
+        outputTokens: facts.outputTokens,
+        cacheReadTokens: facts.cacheReadTokens,
+        cacheWriteTokens: facts.cacheWriteTokens,
+        reportedCostUsd: facts.reportedCostUsd,
+      })
+      .from(facts)
+      .where(inArray(facts.sessionId, [...seen]))
+      .orderBy(asc(facts.sessionId), asc(facts.ordinal))
   }
 
   lifecycleTurns(filter: { taskId: string; sessionId?: string }) {

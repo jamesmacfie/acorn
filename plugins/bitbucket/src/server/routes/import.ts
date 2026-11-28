@@ -1,4 +1,3 @@
-import { isAbsolute } from 'node:path'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -74,7 +73,6 @@ export const bitbucketImport = (db: PluginDatabase, core: Pick<CoreServices, 'pr
           continue
         }
 
-        if (!isAbsolute(entry.path)) throw new Error('Checkout path must be absolute.')
         const projectId = fillProjectId ?? (await core.projects.create({ name: found.name, path: entry.path })).id
         const stamped = await core.projects.update(projectId, { path: entry.path })
         if (!stamped) throw new Error('Project disappeared while importing.')

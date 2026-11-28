@@ -1197,7 +1197,7 @@ export function createBridge(options: {
             method: 'POST',
             path: tasksRoute,
             key: request.key,
-            body: { ...item.seed, projectId: request.projectId },
+            body: { ...item.seed, projectId: request.projectId, ...(request.skipSetup && { skipSetup: true }) },
           })) as Task)
         return {
           nodeId: request.nodeId,

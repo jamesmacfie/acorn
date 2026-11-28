@@ -112,7 +112,8 @@ Every five seconds the sampler also reports the whole machine: `host.load.1m`, t
 average with `host.cpus` beside it, and `host.memory.free` in bytes. On macOS it reads
 `host.swap.used` at most once a minute, because reading swap starts a process. A load well past
 `host.cpus`, or swap close to full, beside a slow request or a `ui.stall` points at the machine
-rather than at Acorn.
+rather than at Acorn. The Node reads the same swap figure to decide when the windows slow their
+background refresh, whether or not telemetry is on ([under load](../schedules.md#under-load)).
 
 A request whose `http.request` span carries `client.gone: true` kept working after the caller gave
 up. Group those by `route` to find work that should be cancelled. A handler that throws an

@@ -49,7 +49,8 @@ export const gitPaneContribution: PaneLayoutContribution<GitTaskPaneModel> = {
   // Other plugins may mark the Git button (`core:pane`). A review, lint or CI plugin knows things about
   // a task's uncommitted work, and this button is where a reader looks before committing.
   statusAnnotations: true,
-  // Each tab keeps its own selection, so the key is the open tab's.
+  // Each tab keeps its own selection, so the key is the open tab's, and switching tabs isn't a pick.
+  selectionScope: (_task, model) => model.section(),
   selection: (_task, model) => {
     switch (model.section()) {
       case 'changes': {

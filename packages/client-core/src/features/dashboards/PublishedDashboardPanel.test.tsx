@@ -8,6 +8,10 @@ vi.mock('@solidjs/router', () => ({ useNavigate: () => () => {} }))
 const run = vi.fn(() => new Promise(() => {}))
 vi.mock('./dashboardClient', () => ({
   dashboardClient: () => ({ run, published: () => Promise.reject(new Error('no published revision')) }),
+  dashboardRevisionOptions: () => ({
+    queryKey: ['dashboard-revision'],
+    queryFn: () => Promise.reject(new Error('no published revision')),
+  }),
   publishedDashboardPanelKey: () => ['published-dashboard-panel'],
 }))
 

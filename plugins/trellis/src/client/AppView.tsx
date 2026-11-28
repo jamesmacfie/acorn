@@ -92,7 +92,7 @@ export default function AppView(props: {
       }),
   }
   // An older revision is read only and remembers nothing.
-  const savedState = props.readOnly ? undefined : createSavedState(props.nodeId, props.appId, host.loadState)
+  const savedState = props.readOnly ? undefined : createSavedState(props.nodeId, props.appId)
 
   const Panel = (panel: AppPanelProps) => (
     <PlanPanel

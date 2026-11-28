@@ -143,16 +143,17 @@ export const editorRootKey = (taskId: string): readonly unknown[] => ['editor', 
  * never paints a cached *absent* root: it shows the cached value only when there is one, and awaits
  * the fetch otherwise (editorController.ts).
  */
-export const EDITOR_ROOT_STALE_MS = 60_000
+const EDITOR_ROOT_STALE_MS = 60_000
+
+/** Built from plain values, so the cached entry, which keeps its last `queryFn` for a day, never keeps
+ *  the editor controller that read it alive (docs/caching.md § Renderer query cache). */
+export const editorRootOptions = (api: EditorApi, taskId: string) => ({
+  queryKey: editorRootKey(taskId),
+  queryFn: () => api.root(taskId),
+  staleTime: EDITOR_ROOT_STALE_MS,
+})
 
 /** Warm the checkout path for a task the reader is pointing at. Best-effort, like every prefetch. */
 export const prefetchEditorRoot = (queryClient: QueryClient, taskId: string): void => {
-  const api = editorApi(queryClient)
-  void queryClient
-    .prefetchQuery({
-      queryKey: editorRootKey(taskId),
-      queryFn: () => api.root(taskId),
-      staleTime: EDITOR_ROOT_STALE_MS,
-    })
-    .catch(() => {})
+  void queryClient.prefetchQuery(editorRootOptions(editorApi(queryClient), taskId)).catch(() => {})
 }

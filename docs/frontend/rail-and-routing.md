@@ -47,7 +47,11 @@ Docker**, still opens.
   plugin that comes back with the same IDs comes back as you left it. It's separate from `rail_order`,
   so dragging and hiding never overwrite each other.
 - Core's sources, Home among them, always show.
-- Hiding the source on screen goes back to Home. Showing one adds its icon and moves nothing.
+- Hiding the source on screen from Settings goes back to Home. Showing one adds its icon and moves
+  nothing.
+- A plugin source's right-click menu on the rail has **Hide**, which flips the same switch. It leaves
+  the source on screen, since its palette row still opens it, and a toast names the Settings page
+  that turns it back on.
 - Every available source has a palette row, **Open \<label\>**, and a hidden one adds the hint
   **hidden from the left rail** ([rail source openers](../command-palette-and-shortcuts/commands.md#rail-source-openers)).
 - The switch is drawn in two places: **Settings > Plugins > Rail and surfaces** lists every plugin

@@ -296,6 +296,7 @@ export function Conversation(props: {
         focused={props.focused ?? false}
         settled={() => void reader.refresh()}
         insertRef={(insert) => (insertDraft = insert)}
+        preview={previews.url}
         activity={
           <>
             <Show when={working()}>

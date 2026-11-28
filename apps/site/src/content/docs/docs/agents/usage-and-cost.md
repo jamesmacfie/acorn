@@ -7,7 +7,7 @@ sources:
   - plugins/agent-cost/README.md
   - plugins/agent-cost/acorn-plugin.config.mjs
   - plugins/agents/src/client/usage/AgentUsageIndicator.tsx
-checked: 52225e24f
+checked: '257c17b7e'
 ---
 
 This page covers the two numbers acorn shows about agent spend: how much of your Claude Code or Codex
@@ -25,8 +25,9 @@ weekly limit, has a sentence and a bar. A small triangle on the bar marks where 
 put you by now, because 20% left is fine an hour into a week and alarming an hour into a five-hour
 window. The refresh button beside a harness reads its usage again.
 
-acorn reads plan usage from each CLI, with its own login. The Node checks every 15 minutes, and the
-numbers are the same on every device paired with it. A harness that reports no usage has no section.
+acorn reads plan usage from each CLI, with its own login. The Node checks every 15 minutes while a
+window is showing, and less often while your Mac is very busy. The numbers are the same on every
+device paired with it. A harness that reports no usage has no section.
 
 With [accounts](/docs/agents/harnesses-and-defaults/#logins-and-accounts), each account is a tab in the
 panel. The header shows the open session's account, or the default account for a harness with no

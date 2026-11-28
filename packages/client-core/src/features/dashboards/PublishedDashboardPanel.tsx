@@ -11,7 +11,7 @@ import {
 } from '@acorn/dashboards-core/plan.ts'
 import type { DashboardDisplayRow } from '@acorn/dashboards-core/render'
 import type { DataRecordAction } from '@acorn/protocol/dataActions.ts'
-import type { DashboardRevision, PanelPlan } from '@acorn/protocol/dashboards.ts'
+import type { DashboardRevision, DashboardScope, PanelPlan } from '@acorn/protocol/dashboards.ts'
 import type { PlanRecordItem } from '@acorn/dashboards-core/plan.ts'
 import { planPartLabel } from '@acorn/dashboards-core/labels.ts'
 import { isCalendarBucket } from '@acorn/dashboards-core/planBuckets.ts'
@@ -38,7 +38,7 @@ import { Alert, Button, Card, Textarea } from '../../kit/components/primitives'
 import { Modal } from '../../kit/components/overlays/Modal'
 import { Heading } from '../../kit/components/content/Heading'
 import Icon from '../../kit/components/content/Icon'
-import { dashboardClient, publishedDashboardPanelKey } from './dashboardClient'
+import { dashboardClient, dashboardRevisionOptions, publishedDashboardPanelKey } from './dashboardClient'
 import { dashboardRecoveryStore } from './dashboardRecovery'
 import { createWorkspaceWords } from '../workspaces/words'
 import { TitleField } from './fields'
@@ -68,6 +68,21 @@ export function paneItem(row: DashboardDisplayRow, action: DataRecordAction): st
 const opensRecord = (action: DataRecordAction | undefined): action is DataRecordAction =>
   !!action && ['openPane', 'openTask', 'openUrl', 'openOverlay', 'navigate'].includes(action.verb)
 
+// Outside the component, so a cached run doesn't keep the panel that drew it alive
+// (docs/caching.md § Renderer query cache).
+const dashboardRunOptions = (
+  nodeId: string,
+  scope: DashboardScope,
+  queryKey: readonly unknown[],
+  target: Parameters<ReturnType<typeof dashboardClient>['run']>[0],
+  zone: string,
+  inputs?: Record<string, unknown>,
+) => ({
+  queryKey,
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    dashboardClient(nodeId, scope).run(target, 'execution', zone, signal, undefined, inputs),
+})
+
 export default function PublishedDashboardPanel(props: {
   definition: PanelDefinition
   workspaceId?: string
@@ -93,11 +108,8 @@ export default function PublishedDashboardPanel(props: {
   const scope = () => ({ workspaceId: props.workspaceId ?? '' })
   const client = dashboardClient(nodeId, scope())
   const published = createQuery(() => ({
-    queryKey: ['dashboard-revision', nodeId, scope().workspaceId, props.definition.publication?.dashboardId],
-    queryFn: ({ signal }: { signal: AbortSignal }) =>
-      client.published(props.definition.publication!.dashboardId, undefined, signal),
+    ...dashboardRevisionOptions(nodeId, scope().workspaceId, props.definition.publication?.dashboardId),
     enabled: !props.plan,
-    staleTime: 30_000,
   }))
   /** Rows an agent supplied: they never refresh, and where they came from shows under the title. */
   const supplied = createMemo(() => {
@@ -106,26 +118,24 @@ export default function PublishedDashboardPanel(props: {
   })
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const loaded = createQuery(() => ({
-    queryKey: props.plan
-      ? ['dashboard-plan-run', nodeId, scope().workspaceId, props.plan, props.inputs, zone]
-      : publishedDashboardPanelKey(
-          nodeId,
-          scope(),
-          props.definition.publication!.dashboardId,
-          published.data?.revision,
-          zone,
-        ),
-    queryFn: ({ signal }: { signal: AbortSignal }) =>
-      client.run(
-        props.plan
-          ? { kind: 'draft', content: props.plan }
-          : { kind: 'published', id: props.definition.publication!.dashboardId, revision: published.data!.revision },
-        'execution',
-        zone,
-        signal,
-        undefined,
-        props.inputs,
-      ),
+    ...dashboardRunOptions(
+      nodeId,
+      scope(),
+      props.plan
+        ? ['dashboard-plan-run', nodeId, scope().workspaceId, props.plan, props.inputs, zone]
+        : publishedDashboardPanelKey(
+            nodeId,
+            scope(),
+            props.definition.publication!.dashboardId,
+            published.data?.revision,
+            zone,
+          ),
+      props.plan
+        ? { kind: 'draft', content: props.plan }
+        : { kind: 'published', id: props.definition.publication!.dashboardId, revision: published.data?.revision },
+      zone,
+      props.inputs,
+    ),
     enabled: (!!props.plan || !!published.data) && props.active !== false,
     staleTime: 30_000,
     refetchInterval: ((props.plan ?? published.data?.content)?.refresh ?? 0) * 1000 || false,

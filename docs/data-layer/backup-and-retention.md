@@ -76,7 +76,8 @@ To get the space back, stop the Node and run `VACUUM` on the file.
 Settings > Machines > Storage and memory shows the numbers for the Node the settings header's node
 switcher names. `GET /v1/core/storage`, device-only, answers `NodeStorageReport`
 (`@acorn/protocol/api.ts`): the Node process's resident memory, the core database, each plugin database,
-and the blob cache.
+each loaded plugin's data folder under `plugin-data/`, and the blob cache. A plugin's data folder is
+listed as **<plugin> plugin files**, such as the voice plugin's downloaded model.
 
 - A database's size includes its `-wal` and `-shm` files, because the WAL can be as large as the
   database between checkpoints.
