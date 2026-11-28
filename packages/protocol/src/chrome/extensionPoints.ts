@@ -482,6 +482,9 @@ export type AgentSessionHeaderProps = {
   /** Whether successive provider cost reports stand alone or replace the previous session total. */
   costAccounting: 'per-turn' | 'cumulative'
   turns: AgentSessionHeaderTurn[]
+  /** The finished turns of every session spawned under this one, at any depth. Each turn's counters
+   *  and reported cost stand alone, whatever the provider. A turn still running is not here yet. */
+  subagentTurns: AgentSessionHeaderTurn[]
 }
 
 /** How one attachment on an unsent turn is drawn, keyed by its media type. `replace`, because a chip

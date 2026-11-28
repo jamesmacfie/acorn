@@ -2,6 +2,7 @@ import type {
   AgentEventRecord,
   AgentSession,
   AgentSessionSnapshot,
+  AgentSpawnedTurn,
   AgentTurn,
   AgentUsage,
 } from '../../contract/wire.ts'
@@ -66,6 +67,7 @@ export function sessionHeaderContext(
   session: AgentSession,
   snapshot: AgentSessionSnapshot | undefined,
   preferences: AgentPricingPreferences,
+  spawned: readonly AgentSpawnedTurn[] = [],
 ): AgentSessionHeaderProps {
   const turns = [...(snapshot?.turns ?? [])].sort((left, right) => left.ordinal - right.ordinal)
   const usage = usageByTurn(turns, snapshot?.events ?? [])
@@ -94,6 +96,27 @@ export function sessionHeaderContext(
             : null,
         },
       ]
+    }),
+    subagentTurns: spawned.map((turn) => {
+      // Facts store 0 for tokens the harness never reported, so a turn with none has no token counts
+      // here and costs only what was reported, or is unknown.
+      const counted = turn.inputTokens + turn.outputTokens > 0
+      return {
+        turnId: turn.turnId,
+        model: turn.model,
+        usage: {
+          ...(counted
+            ? {
+                inputTokens: turn.inputTokens,
+                outputTokens: turn.outputTokens,
+                cachedInputTokens: turn.cacheReadTokens,
+                cacheWriteInputTokens: turn.cacheWriteTokens,
+              }
+            : {}),
+          ...(turn.reportedCostUsd === null ? {} : { cost: { amount: turn.reportedCostUsd, currency: 'USD' } }),
+        },
+        price: turn.model ? agentModelPrice(turn.provider, turn.model, turn.completedAt, preferences) : null,
+      }
     }),
   }
 }

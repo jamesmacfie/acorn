@@ -1,4 +1,15 @@
-import { createEffect, createMemo, createResource, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+  type JSX,
+} from 'solid-js'
 import { createQuery, useQueryClient } from '@tanstack/solid-query'
 import {
   clientCapability,
@@ -62,6 +73,7 @@ import { selectedManagedSubagent } from './managedSelection'
 import { subagentStatusLabel } from './subagentDisplay'
 import { managedAgentApi } from './managedClient'
 import { agentPricingOptions } from '../pricingClient'
+import { followSpawnedTurns, spawnedTurnsOptions } from './spawnedTurnsClient'
 import { emptyAgentPricingPreferences } from '../../shared/pricing'
 import { sameSessionHeaderProps, sessionHeaderContext } from './sessionHeaderContext'
 import { backgroundCommandsFor, restsWithBackgroundWork } from './taskBackgroundCommands'
@@ -86,6 +98,7 @@ export function AgentDetailHeader(props: { task: Task; model: AgentPaneModel }) 
   const model = props.model
   const pricing = createQuery(() => agentPricingOptions())
   const queryClient = useQueryClient()
+  onCleanup(followSpawnedTurns(queryClient))
   const sessionDefaults = createQuery(() => agentSessionDefaultsOptions())
   // The row this project's New starts, pinned from its list, else the first row.
   const pinnedId = () => sessionDefaults.data?.projectChoices?.[props.task.projectId]
@@ -393,6 +406,7 @@ export function AgentDetailHeader(props: { task: Task; model: AgentPaneModel }) 
       <Heading level={2}>{model.selected()?.title ?? 'Agents'}</Heading>
       <Show when={model.selected()}>
         {(session) => {
+          const spawned = createQuery(() => spawnedTurnsOptions(session().id))
           // A memo that keeps an unchanged payload, because every one it hands on is posted to the
           // plugin's worker, and the snapshot it reads is new on every streamed event.
           const header = createMemo(
@@ -402,6 +416,7 @@ export function AgentDetailHeader(props: { task: Task; model: AgentPaneModel }) 
                 session(),
                 model.snapshot(),
                 pricing.data ?? emptyAgentPricingPreferences(),
+                spawned.data,
               ),
             undefined,
             { equals: sameSessionHeaderProps },

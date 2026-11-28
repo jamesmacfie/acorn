@@ -65,6 +65,26 @@ describe('session cost remote tree', () => {
     expect(nodes.find((node) => node.type === '#text')?.props.value).toBe('≈$0.25')
   })
 
+  it('adds spawned sessions to the total and splits it in the tip', async () => {
+    const reported = (turnId: string, amount: number) => ({
+      turnId,
+      model: 'claude-opus-5-5',
+      usage: { cost: { amount, currency: 'USD' } },
+      price: null,
+    })
+    const nodes = await emitted({
+      ...context(),
+      providerId: 'claude',
+      costAccounting: 'per-turn',
+      turns: [reported('own', 1.5)],
+      subagentTurns: [reported('child-1', 2), reported('child-2', 0.25)],
+    })
+    expect(nodes.find((node) => node.type === '#text')?.props.value).toBe('$3.75')
+    expect(nodes.find((node) => node.type === 'Badge')?.props.tip).toBe(
+      'This session: $1.50\nSubagent sessions: $2.25\n\nSession cost reported by the provider.',
+    )
+  })
+
   it('draws nothing when the owner cannot resolve a model price', async () => {
     expect(await emitted(context(false))).toEqual([])
   })

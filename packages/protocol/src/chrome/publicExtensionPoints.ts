@@ -133,7 +133,7 @@ export const PUBLIC_EXTENSION_POINTS: readonly PublicExtensionPoint[] = [
     kind: 'remote',
     mode: 'stack',
     max: 2,
-    props: '{ taskId, sessionId, providerId, tokenAccounting, costAccounting, turns }',
+    props: '{ taskId, sessionId, providerId, tokenAccounting, costAccounting, turns, subagentTurns }',
   },
   {
     id: 'agents:session',

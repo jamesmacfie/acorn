@@ -29,4 +29,7 @@ export type SessionHeaderProps = {
   tokenAccounting: 'per-turn' | 'cumulative'
   costAccounting: 'per-turn' | 'cumulative'
   turns: SessionHeaderTurn[]
+  /** Finished turns of the sessions spawned under this one. Always per-turn, whatever the provider.
+   *  Optional, because an older agents plugin doesn't send it. */
+  subagentTurns?: SessionHeaderTurn[]
 }
