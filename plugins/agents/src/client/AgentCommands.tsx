@@ -87,7 +87,10 @@ function AgentCommands() {
 
   const providers = createQuery(() => agentProvidersOptions())
   const customAgents = createQuery(() => customAgentsOptions())
-  registerNewSessionCommands(() => newSessionChoices(providers.data ?? [], customAgents.data ?? []))
+  const sessionDefaults = createQuery(() => agentSessionDefaultsOptions())
+  registerNewSessionCommands(() =>
+    newSessionChoices(providers.data ?? [], customAgents.data ?? [], sessionDefaults.data?.hiddenProviders),
+  )
 
   return null
 }

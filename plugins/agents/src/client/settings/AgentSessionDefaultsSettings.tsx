@@ -161,7 +161,7 @@ export default function AgentSessionDefaultsSettings(props: { context?: PageCont
       <SettingsSection
         id="harnesses"
         label="Harnesses"
-        help="The agent command-line tools this computer can run. Plugins can add more."
+        help="The agent command-line tools this computer can run. Plugins can add more. Switch one off to leave it out of New. Sessions already on it keep working."
       >
         <Button busy={refreshing()} disabled={providers.loading} onPress={() => void refreshHarnesses()}>
           Refresh harnesses
@@ -173,18 +173,44 @@ export default function AgentSessionDefaultsSettings(props: { context?: PageCont
             <Text emphasis="muted">{providers.loading ? 'Loading harnesses…' : 'No harnesses on this node.'}</Text>
           }
         >
-          {(provider) => (
-            <SettingRow label={provider.label} description={harnessState(provider)}>
-              <Inline>
-                <ProviderGlyph glyph={provider.glyph} label={provider.label} />
-                <Icon
-                  name={provider.installed ? 'circle-check' : 'circle-dashed'}
-                  tone={provider.installed ? 'ok' : 'muted'}
-                  title={provider.installed ? 'Installed' : 'Not installed'}
-                />
-              </Inline>
-            </SettingRow>
-          )}
+          {(provider) => {
+            const visibility = createSettingSave()
+            const hidden = () => record().hiddenProviders
+            const shown = () => !hidden().includes(provider.id)
+            // New with nothing in it is a dead end, so the last harness that can start stays on.
+            const lastStartable = () =>
+              shown() &&
+              providerStartable(provider) &&
+              !(providers() ?? []).some(
+                (other) => other.id !== provider.id && !hidden().includes(other.id) && providerStartable(other),
+              )
+            const setShown = (checked: boolean) =>
+              visibility.run(() =>
+                save({
+                  hiddenProviders: checked ? hidden().filter((id) => id !== provider.id) : [...hidden(), provider.id],
+                }),
+              )
+            return (
+              <SettingRow label={provider.label} description={harnessState(provider)} error={visibility.error()}>
+                <Inline>
+                  <ProviderGlyph glyph={provider.glyph} label={provider.label} />
+                  <Icon
+                    name={provider.installed ? 'circle-check' : 'circle-dashed'}
+                    tone={provider.installed ? 'ok' : 'muted'}
+                    title={provider.installed ? 'Installed' : 'Not installed'}
+                  />
+                  <Checkbox
+                    switch
+                    ariaLabel={`Show ${provider.label} in New`}
+                    title={lastStartable() ? 'At least one harness stays in New.' : undefined}
+                    checked={shown()}
+                    disabled={lastStartable()}
+                    onChange={setShown}
+                  />
+                </Inline>
+              </SettingRow>
+            )
+          }}
         </For>
       </SettingsSection>
 

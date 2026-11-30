@@ -88,6 +88,17 @@ describe('new session choices', () => {
     expect(renamed.map(choiceLabel)).toEqual(['Claude Code · Acme'])
   })
 
+  it('leaves out a hidden harness and the agents built on it', () => {
+    const choices = newSessionChoices(
+      [provider('claude'), provider('codex')],
+      [agent('Reviewer', 'codex'), agent('Writer', 'claude')],
+      ['codex'],
+    )
+    expect(choices.map((choice) => choice.agent?.name ?? choice.provider.id)).toEqual(['claude', 'Writer'])
+    // Pickers that choose a harness, such as agent_spawn's, still offer it.
+    expect(providerStartable(provider('codex'))).toBe(true)
+  })
+
   it("starts the project's pinned row, and the first once that row can't start", () => {
     const choices = newSessionChoices([provider('claude'), provider('codex')], [agent('Writer', 'claude')])
     expect(defaultChoice(choices, 'custom-agent:Writer')?.agent?.name).toBe('Writer')

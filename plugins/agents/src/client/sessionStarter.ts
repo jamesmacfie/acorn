@@ -7,23 +7,24 @@ import { appendManagedDraft } from './sessions/managedDrafts'
 import { openManagedSession } from './sessions/managedSelection'
 import { managedAgentStore } from './sessions/managedStore'
 
-/** The rows of New, read fresh from the Node. */
-export async function readNewSessionChoices() {
-  const [providers, agents] = await Promise.all([
+// The rows of New and the defaults that shaped them, read fresh from the Node.
+async function readNew() {
+  const [providers, agents, defaults] = await Promise.all([
     managedAgentApi.providers(),
     // A failed agents read still leaves the harnesses to pick from.
     readJson<CustomAgent[]>(customAgentsRoute).catch(() => []),
+    // Unreadable defaults still leave every harness, and the first row to start.
+    readJson<AgentSessionDefaults>(agentSessionDefaultsRoute).catch(() => undefined),
   ])
-  return newSessionChoices(providers, agents)
+  return { choices: newSessionChoices(providers, agents, defaults?.hiddenProviders), defaults }
 }
+
+/** The rows of New, read fresh from the Node. */
+export const readNewSessionChoices = async () => (await readNew()).choices
 
 /** The row New starts in this task without asking, read fresh: its project's pinned row, else the first. */
 export async function readDefaultChoice(taskId: string) {
-  const [choices, defaults] = await Promise.all([
-    readNewSessionChoices(),
-    // Unreadable defaults still leave the first row to start.
-    readJson<AgentSessionDefaults>(agentSessionDefaultsRoute).catch(() => undefined),
-  ])
+  const { choices, defaults } = await readNew()
   const projectId = taskById(taskId)?.projectId
   return defaultChoice(choices, projectId ? defaults?.projectChoices?.[projectId] : undefined)
 }

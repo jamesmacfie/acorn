@@ -28,6 +28,7 @@ One `prefs` row, `agents:session-defaults:v1`, holds these fields:
 | `checkInstructionFiles` | Off | Stops a turn containing hidden characters ([instruction checks](../security.md#instruction-file-checks-and-review)) |
 | `blockDataRootReads` | Off | Keeps Claude Code agents out of Acorn's data folder from their next start ([read block](./read-block.md)) |
 | `reviewChangedInstructions` | Off | Requires approval of discovered instructions and skills before a managed turn. Identical shared files reuse approval on the Node; empty scans need none ([instruction review](../security.md#instruction-file-checks-and-review)) |
+| `hiddenProviders` | None | Harnesses switched off under **Settings > Harnesses and defaults**. New, its empty state, the palette and the browser extension's picker leave them out, with their custom agents. Sessions already on one, workflows and `agent_spawn` still run it. The only harness that can start a session can't be switched off |
 
 Neither writer sends the other's field, and the server merges each write, so the Settings page can't
 undo a switch made while it was open.

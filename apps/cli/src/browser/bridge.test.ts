@@ -996,6 +996,9 @@ describe('browser bridge agent operations', () => {
     })
     await call({ op: 'agents.choices', nodeId: 'node-a', refresh: true })
     expect(node.state.paths).toContain('/v1/p/agents/providers?force=true')
+    // A harness switched out of New takes its custom agents with it.
+    node.state.sessionDefaults = { ...node.state.sessionDefaults, hiddenProviders: ['claude'] }
+    expect((await call({ op: 'agents.choices', nodeId: 'node-a' })).choices).toEqual([])
     const listed = await call({ op: 'sessions.list', nodeId: 'node-a', taskId: 't1' })
     expect(listed.sessions.map((session: { id: string }) => session.id)).toEqual(['s1'])
     expect(listed.sessions[0]).not.toHaveProperty('config')
