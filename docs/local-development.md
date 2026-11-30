@@ -45,7 +45,7 @@ Other ways to run it:
 | Command | What it does |
 | --- | --- |
 | `pnpm dev:no-watch` | The same run with the Rust watcher off. |
-| `pnpm dev:installed` | The same run on a fresh clone of the installed macOS app's data in `~/.cache/acorn-installed`, so it opens the same Node without touching it. Quit the installed app first. Tasks still point at the real worktrees, and scheduled work and integrations run as they would in the installed app. |
+| `pnpm dev:installed` | The same run on a fresh clone of the installed macOS app's data in `~/.cache/acorn-installed`, so it opens the same Node without touching it. Quit the installed app first. Tasks still point at the real worktrees, and scheduled work and integrations run as they would in the installed app. Harness accounts use the installed app's folders, so they stay signed in. The clone leaves out any connection with a refresh token, such as your acorn account, because a refresh token works once and the two apps would sign each other out. Sign in again in the dev build. |
 | `pnpm dev:node` | Runs the standalone Node and prints one JSON handshake line with the endpoint, fingerprint, certificate, and Node ID, then its pairing banner. |
 | `pnpm dev:mobile` | Serves the phone's web app on `http://127.0.0.1:4321`, with `/account` proxied to the stand-in that `pnpm dev:account` starts. See [run it](./mobile.md#run-it). |
 | `pnpm dev:plugin <id>` | Rebuilds one loaded plugin's package on every save. [Plugins](./plugins.md) § The dev loop has the whole loop. |

@@ -9,7 +9,11 @@ export type AccountShowAs = 'name' | 'icon'
  *  with, because the CLI finds its login and its sessions by the folder's path. */
 export type AccountDetails = { label?: string; icon?: string }
 
-export const agentAccountsRoot = (dataDir: string): string => join(dataDir, 'agent-accounts')
+// The override lets a dev build on a clone of the installed app's data use the installed folders
+// (scripts/dev-installed.mjs). The CLIs name their Keychain logins after the folder's path, so a copied
+// folder starts signed out.
+export const agentAccountsRoot = (dataDir: string): string =>
+  process.env.ACORN_AGENT_ACCOUNTS_DIR || join(dataDir, 'agent-accounts')
 
 /**
  * The extra logins on this Node, one folder each under `<data root>/agent-accounts/<harness>/<name>`
