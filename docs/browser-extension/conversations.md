@@ -31,7 +31,8 @@ carries none of its code. It narrows each answer to what the sidebar draws:
   then the 10 that settled most recently. See [answering the agent](#answering-the-agent).
 - `agents.choices` returns the rows of the desktop's **New** picker, built by the host with the
   agents plugin's `plugins/agents/src/contract/newSessionChoices.ts`: each harness, or its named
-  logins in its place, then each custom agent on a harness the Node registers. Each row has its
+  logins in its place, then each custom agent on a harness the Node registers. A harness switched
+  out of New under Settings is left out, with its custom agents. Each row has its
   name, its mark and account icon, what it says under its name, whether it can start, and its `id`,
   the plugin's `choiceId`. `refresh` asks the Node to check its harnesses again, as the picker's
   refresh button does. `taskId` asks which row the task's project pins, read from the agents plugin's

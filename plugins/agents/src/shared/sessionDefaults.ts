@@ -107,6 +107,9 @@ export type AgentSessionDefaults = {
   /** The row of New each project starts from, by project id to `choiceId`. Written whole, because the
    *  node's merge is shallow. */
   projectChoices: Record<string, string>
+  /** Harnesses left out of New, with the custom agents built on them. Only what a new session is offered:
+   *  sessions already on one, workflows and agent_spawn still run it. */
+  hiddenProviders: string[]
 }
 
 // Following, because it needs no setup to be useful and it matches what a session switch means: you
@@ -130,6 +133,7 @@ export const defaultAgentSessionDefaults = (): AgentSessionDefaults => ({
   inline: { providerId: null, pinned: {} },
   spawned: defaultSpawnedAgentDefaults(),
   projectChoices: {},
+  hiddenProviders: [],
 })
 
 // The client is the less-trusted side and this decides which model a provider child runs, so the
@@ -283,6 +287,17 @@ export function validateAgentSessionDefaults(
     }
   }
   const projectChoices = record.projectChoices == null ? undefined : choicesByProject(record.projectChoices, errors)
+  let hiddenProviders: string[] | undefined
+  if (record.hiddenProviders != null) {
+    const ids = record.hiddenProviders
+    if (
+      !Array.isArray(ids) ||
+      ids.length > MAX_PROVIDERS ||
+      ids.some((id) => typeof id !== 'string' || !id || id.length > MAX_ID)
+    ) {
+      errors.push(`hiddenProviders must be a list of at most ${MAX_PROVIDERS} provider ids.`)
+    } else hiddenProviders = [...new Set(ids as string[])]
+  }
   if (errors.length) return { ok: false, errors }
   return {
     ok: true,
@@ -313,6 +328,7 @@ export function validateAgentSessionDefaults(
       ...(inline ? { inline } : {}),
       ...(spawned ? { spawned } : {}),
       ...(projectChoices ? { projectChoices } : {}),
+      ...(hiddenProviders ? { hiddenProviders } : {}),
     },
   }
 }

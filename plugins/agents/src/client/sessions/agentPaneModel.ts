@@ -44,6 +44,7 @@ import {
   type NewSessionChoice,
 } from '../../contract/newSessionChoices.ts'
 import { customAgentsOptions } from '../settings/customAgentsClient'
+import { agentSessionDefaultsOptions } from '../settings/sessionDefaultsClient'
 import { agentProvidersOptions, followAgentProviders, refreshAgentProviders } from '../providersClient'
 
 // Everything the Agent pane's two regions have to agree on.
@@ -119,8 +120,13 @@ export function createAgentPaneModel(task: Task, pane: PaneModelContext) {
   const providers = (): AgentProviderDescriptor[] | undefined =>
     providersQuery.isPending ? undefined : providersQuery.data
   const providersLoading = () => providersQuery.isPending
+  const sessionDefaults = createQuery(() => ({ ...agentSessionDefaultsOptions(), enabled: pane.shown() }))
   const choices = createMemo(() =>
-    newSessionChoices(providers() ?? [], customAgents.isPending ? [] : (customAgents.data ?? [])),
+    newSessionChoices(
+      providers() ?? [],
+      customAgents.isPending ? [] : (customAgents.data ?? []),
+      sessionDefaults.isPending ? [] : sessionDefaults.data?.hiddenProviders,
+    ),
   )
 
   const taskSessions = createMemo(() =>

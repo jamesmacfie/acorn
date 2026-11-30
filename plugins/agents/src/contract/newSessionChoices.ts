@@ -18,20 +18,23 @@ export type NewSessionChoice = { provider: AgentProviderDescriptor; agent?: Cust
  * (docs/managed-agents/accounts.md). Only rows that can start a session are listed: a harness that
  * isn't installed, a login that's signed out, and an agent whose harness is missing or signed out are
  * all left out. Settings > Agents still lists them, with the reason. With a single row left, a
- * surface can start it straight from New instead of opening a list.
+ * surface can start it straight from New instead of opening a list. `hiddenProviders` are harnesses
+ * switched out of New under Settings, and they take their custom agents with them.
  */
 export function newSessionChoices(
   providers: readonly AgentProviderDescriptor[],
   agents: readonly CustomAgent[],
+  hiddenProviders: readonly string[] = [],
 ): NewSessionChoice[] {
+  const shown = providers.filter((provider) => !hiddenProviders.includes(provider.id))
   return [
-    ...providers.flatMap((provider) =>
+    ...shown.flatMap((provider) =>
       provider.accounts?.length
         ? defaultFirst(provider).map((account) => ({ provider, account: account.name }))
         : [{ provider }],
     ),
     ...agents.flatMap((agent) => {
-      const provider = providers.find((candidate) => candidate.id === agent.providerId)
+      const provider = shown.find((candidate) => candidate.id === agent.providerId)
       return provider ? [{ provider, agent }] : []
     }),
   ].filter(choiceAvailable)

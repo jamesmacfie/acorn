@@ -629,14 +629,23 @@ export function createBridge(options: {
     return projectId
   }
 
-  // Each project's pinned New row, by project id, from the agents plugin's session defaults. An older
-  // Node has none.
-  async function projectPins(nodeId: string): Promise<Record<string, string>> {
-    const defaults = (await nodeRequest(nodeId, { method: 'GET', path: sessionDefaultsRoute })) as {
+  // The agents plugin's session defaults, for the two fields this host reads. An older Node has neither.
+  const sessionDefaults = async (nodeId: string) =>
+    (await nodeRequest(nodeId, { method: 'GET', path: sessionDefaultsRoute })) as {
       projectChoices?: unknown
+      hiddenProviders?: unknown
     } | null
-    const pins = defaults?.projectChoices
+
+  // Each project's pinned New row, by project id.
+  async function projectPins(nodeId: string): Promise<Record<string, string>> {
+    const pins = (await sessionDefaults(nodeId))?.projectChoices
     return pins && typeof pins === 'object' && !Array.isArray(pins) ? (pins as Record<string, string>) : {}
+  }
+
+  // The harnesses switched out of New under Settings.
+  async function hiddenProviders(nodeId: string): Promise<string[]> {
+    const hidden = (await sessionDefaults(nodeId))?.hiddenProviders
+    return Array.isArray(hidden) ? hidden.filter((id): id is string => typeof id === 'string') : []
   }
 
   // The row the task's project pins, or null for none.
@@ -937,7 +946,7 @@ export function createBridge(options: {
         return { nodeId: request.nodeId, tasks: taskPages(tasks, published, codeHosts) }
       }
       case 'agents.choices': {
-        const [providers, agents] = await Promise.all([
+        const [providers, agents, hidden] = await Promise.all([
           readList<AgentProviderDescriptor>(
             request.nodeId,
             `${agentsRoute}/providers${request.refresh ? '?force=true' : ''}`,
@@ -945,6 +954,11 @@ export function createBridge(options: {
           ),
           // Without the custom agents the picker still offers every harness, as the desktop's does.
           readList<CustomAgent>(request.nodeId, `${agentsRoute}/custom-agents`, (b) => b).catch((error: unknown) => {
+            if (error instanceof BridgeFailure && error.code !== 'node_error' && error.code !== 'not_found') throw error
+            return []
+          }),
+          // As above: a failed read still offers every harness.
+          hiddenProviders(request.nodeId).catch((error: unknown) => {
             if (error instanceof BridgeFailure && error.code !== 'node_error' && error.code !== 'not_found') throw error
             return []
           }),
@@ -957,7 +971,7 @@ export function createBridge(options: {
               return undefined
             })
           : undefined
-        return { nodeId: request.nodeId, choices: bridgeChoices(providers, agents, pinned) }
+        return { nodeId: request.nodeId, choices: bridgeChoices(providers, agents, pinned, hidden) }
       }
       case 'agents.pin': {
         const { nodeId, taskId, choiceId } = request

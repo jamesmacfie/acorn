@@ -85,12 +85,14 @@ const withoutAttachmentLines = (text: string): string =>
 
 // The desktop's New rows, from the Node's harnesses and custom agents. `pinnedId` is the row a task's
 // project starts by default, or null for none; left out, the rows don't say whether they're pinned.
+// `hiddenProviders` are the harnesses switched out of New under Settings.
 export const bridgeChoices = (
   providers: readonly AgentProviderDescriptor[],
   agents: readonly CustomAgent[],
   pinnedId?: string | null,
+  hiddenProviders: readonly string[] = [],
 ): BridgeAgentChoice[] =>
-  newSessionChoices(providers, agents).map((choice) => ({
+  newSessionChoices(providers, agents, hiddenProviders).map((choice) => ({
     id: choiceId(choice),
     ...(pinnedId === undefined ? {} : { pinned: choiceId(choice) === pinnedId }),
     providerId: choice.provider.id,

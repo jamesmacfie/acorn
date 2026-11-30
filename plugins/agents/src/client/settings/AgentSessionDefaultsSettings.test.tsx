@@ -35,7 +35,9 @@ const mocks = vi.hoisted(() => ({
       configOptions: [],
     },
   ],
+  hidden: [] as string[],
   saveStartup: vi.fn(async (_client: unknown, _on: boolean) => true),
+  writeDefaults: vi.fn(async (_client: unknown, current: object, patch: object) => ({ ...current, ...patch })),
   providerRead: vi.fn(),
   cacheWrite: vi.fn(),
 }))
@@ -43,7 +45,7 @@ vi.mock('@tanstack/solid-query', () => ({
   createQuery: (options: () => { queryKey: readonly string[] }) => ({
     get data() {
       const key = options().queryKey
-      if (key.includes('session-defaults')) return defaultAgentSessionDefaults()
+      if (key.includes('session-defaults')) return { ...defaultAgentSessionDefaults(), hiddenProviders: mocks.hidden }
       if (key.includes('providers')) return mocks.providers
       if (key.includes('model-backends'))
         return {
@@ -67,6 +69,11 @@ vi.mock('./startupContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./startupContext')>()),
   saveStartupContextInjection: (client: unknown, on: boolean) => mocks.saveStartup(client, on),
 }))
+vi.mock('./sessionDefaultsClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sessionDefaultsClient')>()),
+  writeAgentSessionDefaults: (client: unknown, current: object, patch: object) =>
+    mocks.writeDefaults(client, current, patch),
+}))
 vi.mock('../sessions/managedClient', () => ({
   managedAgentApi: {
     providers: async (force?: boolean) => {
@@ -86,14 +93,26 @@ const row = (label: string) =>
     each.querySelector('.ui-setting-label')?.textContent?.startsWith(label),
   )
 
-beforeEach(() => {
-  mocks.prefs = {}
-  mocks.saveStartup.mockClear()
-  mocks.providerRead.mockClear()
-  mocks.cacheWrite.mockClear()
+const mount = () => {
   host = document.createElement('div')
   document.body.append(host)
   dispose = render(() => <AgentSessionDefaultsSettings />, host)
+}
+const remount = async () => {
+  dispose?.()
+  host.remove()
+  mount()
+  await settle()
+}
+
+beforeEach(() => {
+  mocks.prefs = {}
+  mocks.hidden = []
+  mocks.saveStartup.mockClear()
+  mocks.writeDefaults.mockClear()
+  mocks.providerRead.mockClear()
+  mocks.cacheWrite.mockClear()
+  mount()
 })
 afterEach(() => {
   dispose?.()
@@ -115,6 +134,30 @@ describe('the harnesses and defaults page', () => {
     await settle()
     expect(mocks.providerRead).toHaveBeenLastCalledWith(true)
     expect(mocks.cacheWrite).toHaveBeenCalledWith(['agents', 'providers'], mocks.providers)
+  })
+
+  it('switches a harness out of New, but not the only one that can start a session', async () => {
+    await settle()
+    const shown = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="Show ${label} in New"]`)!
+    // Neither can start here: Claude Code's only account is signed out and Codex isn't installed.
+    expect(shown('Claude Code').checked).toBe(true)
+    expect(shown('Claude Code').disabled).toBe(false)
+    shown('Claude Code').click()
+    await settle()
+    expect(mocks.writeDefaults).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+      hiddenProviders: ['claude'],
+    })
+
+    mocks.hidden = ['claude']
+    const codex = mocks.providers[1]!
+    mocks.providers[1] = { ...codex, installed: true, authenticated: true } as typeof codex
+    try {
+      await remount()
+      expect(shown('Claude Code').checked).toBe(false)
+      expect(shown('Codex').disabled).toBe(true)
+    } finally {
+      mocks.providers[1] = codex
+    }
   })
 
   it("shows a signed-out account's sign-in command", async () => {
