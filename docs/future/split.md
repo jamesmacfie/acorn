@@ -12,7 +12,7 @@ Repository extraction does not require publishing the private compiled-plugin fa
 The SDK includes tree rendering, derived sources, and testing helpers. npm package versions are
 independent of `PLUGIN_API_MAJOR`. Do not publish another runtime copy of the host's kit or core.
 
-Eight source plugins use the loaded package shape: agent-cost, database, http, linear, model-providers,
+Seven source plugins use the loaded package shape: database, http, linear, model-providers,
 nodes-file, rollbar, and sentry-telemetry. The compiled plugins keep their host dependencies and stay
 in this repository. External harness and agent-helper packages already exercise out-of-repository
 installation; use their public contracts when evaluating the extraction.

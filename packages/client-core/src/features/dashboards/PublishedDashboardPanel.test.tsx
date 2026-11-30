@@ -6,11 +6,12 @@ import { panelGuideExamples } from '@acorn/dashboards-core/panelGuide.ts'
 
 vi.mock('@solidjs/router', () => ({ useNavigate: () => () => {} }))
 const run = vi.fn(() => new Promise(() => {}))
+const revision = vi.fn((): Promise<unknown> => Promise.reject(new Error('no published revision')))
 vi.mock('./dashboardClient', () => ({
   dashboardClient: () => ({ run, published: () => Promise.reject(new Error('no published revision')) }),
   dashboardRevisionOptions: () => ({
     queryKey: ['dashboard-revision'],
-    queryFn: () => Promise.reject(new Error('no published revision')),
+    queryFn: () => revision(),
   }),
   publishedDashboardPanelKey: () => ['published-dashboard-panel'],
 }))
@@ -22,6 +23,7 @@ vi.mock('../../infra/node/apiClient', async (original) => ({
 }))
 
 const { default: PublishedDashboardPanel } = await import('./PublishedDashboardPanel')
+const { ApiError } = await import('../../infra/node/apiClient')
 const { provideClientCapability } = await import('../../infra/node/clientCapabilities')
 const { AGENT_ASK } = await import('./refreshCapabilities')
 
@@ -245,4 +247,32 @@ it('draws a kept panel with when an agent refreshed it, and asks an agent in its
   } finally {
     provided.dispose()
   }
+})
+
+// A placed panel whose dashboard is gone, or whose revision didn't load, says so instead of spinning.
+it.each([
+  [new ApiError('Not found', 404, 'not-found'), "This panel's dashboard is gone"],
+  [new ApiError('Node unavailable', 503, 'unavailable'), "Couldn't load this panel"],
+])('stops loading when the published revision fails (%s)', async (failure, says) => {
+  revision.mockRejectedValueOnce(failure)
+  const host = document.body.appendChild(document.createElement('div'))
+  dispose = render(
+    () => (
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PublishedDashboardPanel
+          definition={{
+            id: 'panel-gone',
+            title: 'Spend by model',
+            shaping: {},
+            view: { kind: 'table' },
+            publication: { dashboardId: 'dashboard-gone', sources: [], fieldRoles: [] },
+          }}
+          workspaceId="ws-1"
+        />
+      </QueryClientProvider>
+    ),
+    host,
+  )
+  await vi.waitFor(() => expect(host.textContent).toContain(says))
+  expect(host.textContent).not.toContain('Loading…')
 })

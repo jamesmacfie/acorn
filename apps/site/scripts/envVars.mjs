@@ -24,6 +24,7 @@ const INTERNAL = {
   ACORN_PROMPT_BUNDLED_PLUGIN_TRUST: "For testing the trust prompt on acorn's own plugins.",
   ACORN_CONTROL_PLANE_URL: 'Set by a control plane that provisions a Node.',
   ACORN_ENROLLMENT_TOKEN: 'Set by a control plane that provisions a Node.',
+  ACORN_SPAWN_INLINE: 'A diagnostic switch that keeps child processes off the worker thread.',
 }
 
 const NAME = /\bACORN_[A-Z0-9_]+\b/g

@@ -126,7 +126,7 @@ Plugins come in two tiers:
   preview, terminal, and workflows. Agents registers the built-in Claude, Codex, and Aider profiles.
 - **Loaded.** A Node loads them from disk, installed through an owner-authenticated route and
   distributed to each paired device. They draw as host-drawn descriptors, as a tree of host components
-  sent from a Web Worker, or in a sandboxed frame. The app bundles agent-cost, database, HTTP, Linear,
+  sent from a Web Worker, or in a sandboxed frame. The app bundles database, HTTP, Linear,
   model providers, Rollbar, and Sentry telemetry as loaded plugins. A device can also hold a
   client-only loaded plugin, which wins over a Node's offer of the same ID.
 

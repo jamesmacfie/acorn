@@ -92,7 +92,7 @@ task. CI caching is in [continuous integration](./ci.md).
 
 ## The Vitest module cache
 
-Every Vitest config except `plugins/agent-cost` turns on `experimental.fsModuleCache`. Vitest keeps
+Most Vitest configs turn on `experimental.fsModuleCache`. Vitest keeps
 each compiled module in `node_modules/.experimental-vitest-cache` at the repository root, keyed on the
 file's path, its content, and the config. It clears the whole cache when `pnpm-lock.yaml` changes. A
 change to a core package reruns most suites, but only the edited files compile again. The agents

@@ -14,15 +14,15 @@ import { schema } from '../db'
 let root = ''
 let resources = ''
 
-const packageAt = (parent: string, version: string, marker = version): string => {
-  const dir = join(parent, 'rollbar')
+const packageAt = (parent: string, version: string, marker = version, id = 'rollbar'): string => {
+  const dir = join(parent, id)
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(join(dir, 'dist'), { recursive: true })
   writeFileSync(
     join(dir, 'acorn-plugin.json'),
     JSON.stringify({
-      id: 'rollbar',
-      name: 'Rollbar',
+      id,
+      name: id,
       version,
       baseline: ACORN_BASELINE,
       apiVersion: PLUGIN_API_MAJOR,
@@ -215,5 +215,38 @@ describe('bundled plugin reconciliation', () => {
 
     expect(reconcileBundledPlugins(root, resources)).toMatchObject({ preserved: ['rollbar'], updated: [] })
     expect(readFileSync(join(pluginDir(root, 'rollbar'), 'dist/node.js'), 'utf8')).toContain('owner version')
+  })
+
+  it('removes an app-owned package the app stops shipping, and leaves the rest', () => {
+    packageAt(resources, '1.0.0')
+    packageAt(resources, '1.0.0', '1.0.0', 'linear')
+    reconcileBundledPlugins(root, resources)
+    rmSync(join(resources, 'linear'), { recursive: true })
+
+    expect(reconcileBundledPlugins(root, resources)).toMatchObject({ retired: ['linear'], failures: [] })
+    expect(existsSync(pluginDir(root, 'linear'))).toBe(false)
+    expect(readBundledPluginState(root, 'linear')).toBeUndefined()
+    expect(existsSync(pluginDir(root, 'rollbar'))).toBe(true)
+  })
+
+  it('keeps a changed copy of a package the app stops shipping, as the owner’s', () => {
+    packageAt(resources, '1.0.0')
+    packageAt(resources, '1.0.0', '1.0.0', 'linear')
+    reconcileBundledPlugins(root, resources)
+    writeFileSync(join(pluginDir(root, 'linear'), 'dist/node.js'), 'owner changes')
+    rmSync(join(resources, 'linear'), { recursive: true })
+
+    expect(reconcileBundledPlugins(root, resources)).toMatchObject({ retired: [], preserved: ['linear'] })
+    expect(readFileSync(join(pluginDir(root, 'linear'), 'dist/node.js'), 'utf8')).toBe('owner changes')
+    expect(readBundledPluginState(root, 'linear')).toMatchObject({ status: 'user' })
+  })
+
+  it('removes nothing when the app ships no packages to compare against', () => {
+    packageAt(resources, '1.0.0')
+    reconcileBundledPlugins(root, resources)
+    rmSync(join(resources, 'rollbar'), { recursive: true })
+
+    expect(reconcileBundledPlugins(root, resources)).toMatchObject({ retired: [] })
+    expect(existsSync(pluginDir(root, 'rollbar'))).toBe(true)
   })
 })

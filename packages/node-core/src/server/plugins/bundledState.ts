@@ -95,3 +95,18 @@ export const markPluginUserManaged = (dataRoot: string, id: string): void =>
  * package directory because uninstall removes that directory by definition. */
 export const markPluginRemoved = (dataRoot: string, id: string): void =>
   setEntry(dataRoot, id, { status: 'removed', installedAt: Date.now() })
+
+/** Every id the app placed and still owns, whether or not it still ships it. */
+export const appOwnedPluginIds = (dataRoot: string): string[] =>
+  Object.entries(readState(dataRoot).plugins)
+    .filter(([, entry]) => entry.status === 'installed')
+    .map(([id]) => id)
+    .sort()
+
+/** Drops an id's ownership row, once the app has taken back a package it no longer ships. */
+export const forgetBundledPlugin = (dataRoot: string, id: string): void => {
+  const state = readState(dataRoot)
+  if (!(id in state.plugins)) return
+  const { [id]: _forgotten, ...plugins } = state.plugins
+  writeState(dataRoot, { ...state, plugins })
+}

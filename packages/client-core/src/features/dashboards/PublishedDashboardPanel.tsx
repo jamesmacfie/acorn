@@ -31,10 +31,10 @@ import {
 import { taskById } from '../tasks/taskLookup'
 import { allProjects } from '../projects/projectLookup'
 import { descriptorPromotion } from '../../host/chrome/promotion'
-import { writeJson } from '../../infra/node/apiClient'
+import { ApiError, writeJson } from '../../infra/node/apiClient'
 import { pluginLabel } from '../../host/plugins/pluginLabel'
 import { activeCacheId } from '../../infra/node/activeNode'
-import { Alert, Button, Card, Textarea } from '../../kit/components/primitives'
+import { Alert, Button, Card, EmptyState, Textarea } from '../../kit/components/primitives'
 import { Modal } from '../../kit/components/overlays/Modal'
 import { Heading } from '../../kit/components/content/Heading'
 import Icon from '../../kit/components/content/Icon'
@@ -142,6 +142,9 @@ export default function PublishedDashboardPanel(props: {
   }))
   // The answer as a plain object, replaced by each refetch and never changed after, so `lastAnswered`
   // below can keep one.
+  // A placed panel whose dashboard no longer exists, such as one a device restored into another copy of
+  // the Node's data. Its run waits for the revision, so without this it would say Loading for good.
+  const gone = () => !props.plan && published.error instanceof ApiError && published.error.code === 'not-found'
   const fresh = createMemo(() => (loaded.data ? unwrap(loaded.data) : undefined))
   // A source that can't answer now, such as a derived source whose plugin is off, keeps the last data
   // the panel got on screen, greyed out under the reason and its fix (docs/dashboards.md § Published
@@ -673,138 +676,147 @@ export default function PublishedDashboardPanel(props: {
             />
           )}
         </Show>
-        <RunPanel
-          plan={props.plan ?? published.data?.content}
-          run={shown()}
-          stale={stale()}
-          // An unpublished plan says what it shows, because nobody has read it in the studio.
-          describe={!!props.plan}
-          error={!!loaded.error}
-          onRetry={() => void loaded.refetch()}
-          problems={
-            <For each={fresh()?.diagnostics.problems ?? []}>
-              {(problem) => (
-                <Show
-                  when={problem.failure}
-                  fallback={
-                    <Alert tone="warn">{`${planPartLabel(fresh()!.plan, problem.path)}: ${problem.message}`}</Alert>
+        <Show
+          when={!gone()}
+          fallback={
+            <EmptyState align="start" size="sm" title="This panel's dashboard is gone">
+              Remove the panel from its menu, then add it again.
+            </EmptyState>
+          }
+        >
+          <RunPanel
+            plan={props.plan ?? published.data?.content}
+            run={shown()}
+            stale={stale()}
+            // An unpublished plan says what it shows, because nobody has read it in the studio.
+            describe={!!props.plan}
+            error={!!loaded.error || (!props.plan && published.isError)}
+            onRetry={() => void (published.isError ? published.refetch() : loaded.refetch())}
+            problems={
+              <For each={fresh()?.diagnostics.problems ?? []}>
+                {(problem) => (
+                  <Show
+                    when={problem.failure}
+                    fallback={
+                      <Alert tone="warn">{`${planPartLabel(fresh()!.plan, problem.path)}: ${problem.message}`}</Alert>
+                    }
+                  >
+                    {(failure) => (
+                      <SourceFailureAlert
+                        failure={failure()}
+                        severity={problem.severity}
+                        context={failureContext(
+                          { ...problem, failure: failure() },
+                          fresh()!.plan,
+                          catalog.data?.sources ?? [],
+                          integrations.data?.integrations ?? [],
+                        )}
+                        onRetry={() => void loaded.refetch()}
+                        {...(props.onEditPanel && props.definition.publication
+                          ? { onChooseAccount: () => props.onEditPanel!(props.definition.publication!.dashboardId) }
+                          : {})}
+                      />
+                    )}
+                  </Show>
+                )}
+              </For>
+            }
+            panelId={props.definition.id}
+            onActivate={activate}
+            canActivate={canActivate}
+            onButton={activateButton}
+            onOpenRecord={openRecordItem}
+            onDrilldown={openDrilldown}
+            onMeasureDrilldown={measureDrillable() ? openMeasureDrilldown : undefined}
+            onCorrect={(row) => {
+              setCorrecting(row)
+              setCorrection('null')
+            }}
+            boardMoveReason={moveReason}
+            onBoardMove={boardWrite.request}
+          >
+            <Show when={outcome()}>{(message) => <Alert tone="muted">{message()}</Alert>}</Show>
+            <Show when={boardWrite.retry()}>
+              {(intent) => (
+                <Alert
+                  tone="warn"
+                  actions={
+                    <Button size="sm" onPress={() => void boardWrite.send(intent())}>
+                      Retry move
+                    </Button>
                   }
                 >
-                  {(failure) => (
-                    <SourceFailureAlert
-                      failure={failure()}
-                      severity={problem.severity}
-                      context={failureContext(
-                        { ...problem, failure: failure() },
-                        fresh()!.plan,
-                        catalog.data?.sources ?? [],
-                        integrations.data?.integrations ?? [],
-                      )}
-                      onRetry={() => void loaded.refetch()}
-                      {...(props.onEditPanel && props.definition.publication
-                        ? { onChooseAccount: () => props.onEditPanel!(props.definition.publication!.dashboardId) }
-                        : {})}
-                    />
-                  )}
-                </Show>
+                  The {intent().move.sourceLabel} change could not be confirmed.
+                </Alert>
               )}
-            </For>
-          }
-          panelId={props.definition.id}
-          onActivate={activate}
-          canActivate={canActivate}
-          onButton={activateButton}
-          onOpenRecord={openRecordItem}
-          onDrilldown={openDrilldown}
-          onMeasureDrilldown={measureDrillable() ? openMeasureDrilldown : undefined}
-          onCorrect={(row) => {
-            setCorrecting(row)
-            setCorrection('null')
-          }}
-          boardMoveReason={moveReason}
-          onBoardMove={boardWrite.request}
-        >
-          <Show when={outcome()}>{(message) => <Alert tone="muted">{message()}</Alert>}</Show>
-          <Show when={boardWrite.retry()}>
-            {(intent) => (
-              <Alert
-                tone="warn"
-                actions={
-                  <Button size="sm" onPress={() => void boardWrite.send(intent())}>
-                    Retry move
-                  </Button>
-                }
-              >
-                The {intent().move.sourceLabel} change could not be confirmed.
-              </Alert>
-            )}
-          </Show>
-          <Show when={boardWrite.pending()}>
-            {(intent) => (
-              <Alert
-                tone="warn"
-                actions={
-                  <>
-                    <Button size="sm" variant="ghost" onPress={boardWrite.cancel}>
-                      Cancel
-                    </Button>
-                    <Button size="sm" variant="solid" tone="danger" onPress={() => void boardWrite.send(intent())}>
-                      Confirm move
-                    </Button>
-                  </>
-                }
-              >
-                Change {intent().move.sourceLabel} to {String(intent().move.target)}?
-              </Alert>
-            )}
-          </Show>
-          <Show when={correcting()}>
-            {(row) => (
-              <Alert
-                tone="muted"
-                actions={
-                  <>
-                    <Button size="sm" variant="ghost" onPress={() => setCorrecting(undefined)}>
-                      Cancel
-                    </Button>
-                    <Button size="sm" onPress={() => void saveCorrection()}>
-                      Save correction
-                    </Button>
-                  </>
-                }
-              >
-                Correct {rowTitle(row())}. Enter the corrected value as JSON; it remains attached to this record across
-                later writes.
-                <Textarea label="Corrected value" rows={3} value={correction()} onChange={setCorrection} />
-              </Alert>
-            )}
-          </Show>
-          <Show when={pending()}>
-            {(item) => (
-              <Alert
-                tone="warn"
-                actions={
-                  <>
-                    <Button size="sm" variant="ghost" onPress={() => setPending(undefined)}>
-                      Cancel
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="solid"
-                      tone="danger"
-                      onPress={() => {
-                        setPending(undefined)
-                        dispatch(item().row, item().action, item().actionId)
-                      }}
-                    >
-                      {RISK_CONFIRM[item().action.risk ?? '']?.verb ?? 'Continue?'}
-                    </Button>
-                  </>
-                }
-              >{`This asks ${pluginLabel(item().row.pluginId)} to ${RISK_CONFIRM[item().action.risk ?? '']?.says ?? 'act'}.`}</Alert>
-            )}
-          </Show>
-        </RunPanel>
+            </Show>
+            <Show when={boardWrite.pending()}>
+              {(intent) => (
+                <Alert
+                  tone="warn"
+                  actions={
+                    <>
+                      <Button size="sm" variant="ghost" onPress={boardWrite.cancel}>
+                        Cancel
+                      </Button>
+                      <Button size="sm" variant="solid" tone="danger" onPress={() => void boardWrite.send(intent())}>
+                        Confirm move
+                      </Button>
+                    </>
+                  }
+                >
+                  Change {intent().move.sourceLabel} to {String(intent().move.target)}?
+                </Alert>
+              )}
+            </Show>
+            <Show when={correcting()}>
+              {(row) => (
+                <Alert
+                  tone="muted"
+                  actions={
+                    <>
+                      <Button size="sm" variant="ghost" onPress={() => setCorrecting(undefined)}>
+                        Cancel
+                      </Button>
+                      <Button size="sm" onPress={() => void saveCorrection()}>
+                        Save correction
+                      </Button>
+                    </>
+                  }
+                >
+                  Correct {rowTitle(row())}. Enter the corrected value as JSON; it remains attached to this record
+                  across later writes.
+                  <Textarea label="Corrected value" rows={3} value={correction()} onChange={setCorrection} />
+                </Alert>
+              )}
+            </Show>
+            <Show when={pending()}>
+              {(item) => (
+                <Alert
+                  tone="warn"
+                  actions={
+                    <>
+                      <Button size="sm" variant="ghost" onPress={() => setPending(undefined)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="solid"
+                        tone="danger"
+                        onPress={() => {
+                          setPending(undefined)
+                          dispatch(item().row, item().action, item().actionId)
+                        }}
+                      >
+                        {RISK_CONFIRM[item().action.risk ?? '']?.verb ?? 'Continue?'}
+                      </Button>
+                    </>
+                  }
+                >{`This asks ${pluginLabel(item().row.pluginId)} to ${RISK_CONFIRM[item().action.risk ?? '']?.says ?? 'act'}.`}</Alert>
+              )}
+            </Show>
+          </RunPanel>
+        </Show>
       </div>
       <Show when={taskRow()}>
         {(row) => (

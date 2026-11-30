@@ -32,7 +32,7 @@ history is outside its coverage. Any convenience total must use the same pricing
 For one record per finished turn, session, tool call, or approval, read **Agent turns**, **Agent
 session totals**, **Agent tool calls**, and **Agent approvals**
 ([agents data sources](./managed-agents/turn-facts/data-sources.md)). The pure per-event token
-pricing formula lives in `@acorn/protocol/usageCost.ts` and is shared with the `agent-cost` badge.
+pricing formula lives in `@acorn/protocol/usageCost.ts`.
 
 ## Pages
 

@@ -104,7 +104,7 @@ First-party packages are consumed as TypeScript source through their exports map
 across packages use the real `.ts` extension. `apps/desktop` embeds the built Node artifact and never
 imports Node source.
 
-Most first-party plugins are compiled into the app. agent-cost, database, HTTP, Linear, model
+Most first-party plugins are compiled into the app. Database, HTTP, Linear, model
 providers, Rollbar, and Sentry telemetry ship as loaded plugins instead. They're bundled with the
 app, installed like third-party plugins, and import the host only through `@acorn/plugin-api`.
 [Plugins](./docs/plugins.md) explains the two tiers.

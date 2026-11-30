@@ -96,6 +96,8 @@ export function reconcileBundledPackages({ dataDir, bundledRoot, development }: 
         `bundled packages: installed ${bundled.installed.join(', ') || 'none'}; updated ${bundled.updated.join(', ') || 'none'}`,
       )
     }
+    if (bundled.retired.length)
+      pluginLog.info(`bundled packages no longer shipped, removed: ${bundled.retired.join(', ')}`)
     // Tombstoned outside the package directory so a later app update cannot restore it
     // (docs/plugins/loaded-plugins.md § Loaded plugins).
     if (bundled.removed.length) {

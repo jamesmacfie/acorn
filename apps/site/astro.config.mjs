@@ -236,7 +236,6 @@ export default defineConfig({
             'docs/built-in-plugins',
             'docs/built-in-plugins/agents',
             'docs/built-in-plugins/agent-browser',
-            'docs/built-in-plugins/agent-cost',
             'docs/built-in-plugins/apps',
             'docs/built-in-plugins/bitbucket',
             'docs/built-in-plugins/context',

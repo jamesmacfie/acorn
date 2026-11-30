@@ -91,7 +91,7 @@ once for every client.
 
 Usage and pricing show in the Agent pane. Settings > Limits and cost holds the built-in Claude and
 Codex price catalogs and exact-model overrides, under the concurrency ceilings. Overrides are local
-preferences. The cost badge in the session header comes from the bundled `agent-cost` plugin
+preferences. A plugin that fills the session header can show a cost badge from them
 ([client surfaces](./client-surfaces.md#the-agent-pane)).
 
 Codex's token counters are cumulative for each thread. Input includes cache reads and cache writes;

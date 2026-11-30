@@ -254,6 +254,21 @@ export function dailySummary(provider: AgentProviderUsage): string | null {
     .join(' · ')}`
 }
 
+/** The time-left pie and "H:MM" to reset on a closed account row. Same window as the header's pie. */
+export type QuotaClock = { timeLeft: number; text: string; label: string }
+
+export function quotaClock(provider: AgentProviderUsage, now = Date.now()): QuotaClock | null {
+  const quota = summaryQuota(provider)
+  const timeLeft = quota && quotaPace(quota, now)
+  if (quota?.resetsAt == null || timeLeft == null) return null
+  const minutes = Math.max(0, Math.round((quota.resetsAt - now) / 60_000))
+  return {
+    timeLeft,
+    text: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`,
+    label: `${quota.label}, ${formatReset(quota.resetsAt, null, now)}`,
+  }
+}
+
 /** A small bar on a closed account row: a short name, how much is left, and its health. */
 export type CompactQuota = { label: string; value: string; fill: number; health: AgentUsageHealth }
 

@@ -72,7 +72,7 @@ nobody filling it, a slot draws nothing and takes no space.
 
 `agents:session-header` shows derived UI over owner-held facts. Agents folds its event ledger, prices
 each turn's model from the reader's preferences, and says whether a provider's counters replace or
-add. The `agent-cost` loaded plugin, not Agents, works out a cost, in its own worker.
+add. A filler, not Agents, works out a cost, in its own worker.
 
 `agents:request-card` draws inside a request card while it waits on the person, below the card's own
 buttons. It decorates the card and never replaces it, so no contributor draws or presses an answer.

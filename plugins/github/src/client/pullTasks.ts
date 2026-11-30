@@ -91,10 +91,16 @@ export async function promotePullToTask(queryClient: QueryClient, target: PullTa
   const existing = activeTaskForPull(tasks, target.projectId, pullNumber)
   if (existing) return existing
 
-  const links = await linksForPull(queryClient, target)
+  const pull = await queryClient
+    .ensureQueryData(pullDetailOptions(target.owner, target.repo, target.number, true))
+    .then((detail) => detail.pull ?? undefined)
+    .catch(() => undefined)
+  const links = await linksForPull(queryClient, target, pull)
   const task = await createTask({
     origin: 'github-pr',
     projectId: target.projectId,
+    // Without a title, core names the task "#42 widget", which says nothing about the work.
+    ...(pull?.title.trim() ? { title: `#${pullNumber} ${pull.title.trim()}` } : {}),
     branch: target.headRef,
     pullNumber,
     links,
@@ -106,16 +112,13 @@ export async function promotePullToTask(queryClient: QueryClient, target: PullTa
 
 // A task link needs an unambiguous connection. Both the direct PR action and the confirmation
 // dialog derive links here, so they record the same references from the PR body and branch.
-async function linksForPull(queryClient: QueryClient, target: PullTaskTarget) {
-  const detail = await queryClient
-    .ensureQueryData(pullDetailOptions(target.owner, target.repo, target.number, true))
-    .catch(() => undefined)
+async function linksForPull(queryClient: QueryClient, target: PullTaskTarget, pull: PullDetail['pull'] | undefined) {
   const integrations = await queryClient.ensureQueryData(integrationsOptions(true)).catch(() => null)
   const linears = (integrations?.integrations ?? []).filter(
     (connection) => connection.providerId === 'linear' && connection.status === 'connected',
   )
   const linearId = await linearConnectionForProject(queryClient, target.projectId, linears)
-  return linksFromPull(detail?.pull?.body, detail?.pull?.headRef ?? target.headRef, linearId)
+  return linksFromPull(pull?.body, pull?.headRef ?? target.headRef, linearId)
 }
 
 async function linksFromPull(body: string | null | undefined, headRef: string | null, linearId: string | null) {

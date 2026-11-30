@@ -116,4 +116,49 @@ describe('agent session header context', () => {
     expect(header(ordered).turns.map((item) => item.usage.inputTokens)).toEqual([100, 300])
     expect(sameSessionHeaderProps(header([...ordered].reverse()), header(ordered))).toBe(true)
   })
+
+  it("hands on each spawned turn's cache counts, and only a reported cost when it has no tokens", () => {
+    const fact = {
+      sessionId: 'child-1',
+      completedAt: 2,
+      outputTokens: 1_000,
+      cacheWriteTokens: 0,
+    }
+    const header = sessionHeaderContext('task-1', session(), undefined, emptyAgentPricingPreferences(), [
+      {
+        ...fact,
+        turnId: 'codex-turn',
+        provider: 'codex',
+        model: 'gpt-5.6-terra',
+        inputTokens: 100_000,
+        cacheReadTokens: 80_000,
+        cacheWriteTokens: 5_000,
+        reportedCostUsd: null,
+      },
+      {
+        ...fact,
+        turnId: 'claude-turn',
+        provider: 'claude',
+        model: 'claude-opus-5-5',
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        reportedCostUsd: 1.5,
+      },
+    ])
+    expect(header.subagentTurns).toEqual([
+      {
+        turnId: 'codex-turn',
+        model: 'gpt-5.6-terra',
+        usage: { inputTokens: 100_000, outputTokens: 1_000, cachedInputTokens: 80_000, cacheWriteInputTokens: 5_000 },
+        price: { input: 2, output: 12, cacheWrite: 2.5, cacheRead: 0.2 },
+      },
+      {
+        turnId: 'claude-turn',
+        model: 'claude-opus-5-5',
+        usage: { cost: { amount: 1.5, currency: 'USD' } },
+        price: expect.anything(),
+      },
+    ])
+  })
 })

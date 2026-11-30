@@ -21,7 +21,7 @@ export default defineConfig({
     // build from the `node` condition and every reactive primitive renders once, dead.
     conditions: ['browser', 'development'],
     // The published SDK is a bundle with its own copy of the remote root. The source facade shares one
-    // with client-core, which is how plugins/agent-cost tests its tree too.
+    // with client-core.
     alias: {
       'acorn-plugin-sdk/remote': fileURLToPath(
         new URL('../../packages/plugin-sdk/src/remote/solid.ts', import.meta.url),

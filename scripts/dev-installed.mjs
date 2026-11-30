@@ -5,11 +5,13 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // Runtime files the Node recreates. Worktrees stay out because tasks point at the real ones by absolute path.
-const SKIP = new Set(['node.lock', 'logs', 'worktrees', 'compile-cache'])
+// Harness accounts stay out because the dev build uses the installed folders (ACORN_AGENT_ACCOUNTS_DIR).
+const SKIP = new Set(['node.lock', 'logs', 'worktrees', 'compile-cache', 'agent-accounts'])
 
 function defaultPaths() {
   const app = join(homedir(), 'Library', 'Application Support', 'com.acorn.desktop')
@@ -47,6 +49,19 @@ export function cloneInstalled(paths) {
   }
   clone(paths.source, paths.target, SKIP)
   clone(paths.sourceCustody, paths.targetCustody, new Set([...SKIP, basename(paths.source)]))
+  dropRefreshableConnections(join(paths.target, 'core.sqlite'))
+}
+
+// A refresh token works once, so whichever app renews a shared sign-in first signs the other one out.
+// The clone drops those connections, such as the acorn account, and the dev build signs in on its own.
+function dropRefreshableConnections(file) {
+  if (!existsSync(file)) return
+  const db = new DatabaseSync(file)
+  try {
+    db.exec('DELETE FROM integrations WHERE encrypted_refresh_token IS NOT NULL')
+  } finally {
+    db.close()
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -59,7 +74,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       cwd: REPO,
       stdio: 'inherit',
       // Skip MCP registration so the Claude and Codex CLIs keep pointing at the installed app.
-      env: { ...process.env, ACORN_DATA_DIR: paths.target, ACORN_SKIP_MCP_REGISTRATION: '1' },
+      env: {
+        ...process.env,
+        ACORN_DATA_DIR: paths.target,
+        ACORN_SKIP_MCP_REGISTRATION: '1',
+        ACORN_AGENT_ACCOUNTS_DIR: join(paths.source, 'agent-accounts'),
+      },
     })
     process.exitCode = run.status ?? 1
   } catch (error) {

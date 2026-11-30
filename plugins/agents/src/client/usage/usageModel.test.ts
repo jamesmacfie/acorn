@@ -11,6 +11,7 @@ import {
   planName,
   providerMetaLine,
   providerUsageRows,
+  quotaClock,
   quotaPace,
   usageGroups,
   usageSummaryEntries,
@@ -130,6 +131,17 @@ describe('agent usage health and tooltip', () => {
 
     it('draws nothing when the window is unknown', () => {
       expect(entry([{ ...window('session', 'Session', 1, 5), windowSeconds: null }]).timeLeft).toBeNull()
+    })
+
+    it('gives an account row the same pie with the time to reset as H:MM', () => {
+      const reading = { ...provider('codex', 60), quotas: [window('session', 'Session', 2 + 41 / 60, 5)] }
+      expect(quotaClock(reading, now)).toEqual({
+        timeLeft: expect.closeTo(161 / 300),
+        text: '2:41',
+        label: 'Session, resets in 2h 41m',
+      })
+      expect(quotaClock({ ...reading, quotas: [window('session', 'Session', 0.05, 5)] }, now)?.text).toBe('0:03')
+      expect(quotaClock(provider('codex', 60), now)).toBeNull()
     })
   })
 })

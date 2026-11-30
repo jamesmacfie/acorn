@@ -23,6 +23,7 @@ import {
   dailyUsageRows,
   providerMetaLine,
   providerUsageRows,
+  quotaClock,
   usageAccountKey,
   usageAccountLabel,
   usageGroups,
@@ -128,6 +129,19 @@ export default function AgentUsageSection(props: {
                                   </Inline>
                                 )}
                               </For>
+                              <Show when={quotaClock(reading)}>
+                                {(clock) => (
+                                  <Inline>
+                                    <Meter
+                                      shape="pie"
+                                      tone="muted"
+                                      value={clock().timeLeft}
+                                      label={`${usageAccountLabel(reading)} ${clock().label}`}
+                                    />
+                                    <Text emphasis="muted">{clock().text}</Text>
+                                  </Inline>
+                                )}
+                              </Show>
                             </Inline>
                           }
                           open={toggled()[key] ?? usageAccountKey(reading) === defaultKey()}
