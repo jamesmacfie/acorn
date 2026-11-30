@@ -12,6 +12,7 @@ const requests = vi.hoisted(() => ({
   routes: [] as string[],
   responses: new Map<string, unknown>(),
   creates: 0,
+  seeds: [] as unknown[],
   resolve: vi.fn<(identifiers: readonly string[]) => Promise<PluginRefResolution[]>>(async () => []),
 }))
 vi.mock('@acorn/plugin-api/client', async (importOriginal) => ({
@@ -25,8 +26,9 @@ vi.mock('@acorn/plugin-api/client', async (importOriginal) => ({
   refResolutionsOptions: (_providerId: string, identifiers: readonly string[]) => ({
     queryFn: () => requests.resolve(identifiers),
   }),
-  createTask: async () => {
+  createTask: async (seed: unknown) => {
     requests.creates++
+    requests.seeds.push(seed)
     throw new Error('Unexpected task creation')
   },
 }))
@@ -35,6 +37,7 @@ afterEach(() => {
   requests.routes = []
   requests.responses.clear()
   requests.creates = 0
+  requests.seeds = []
   requests.resolve.mockReset().mockResolvedValue([])
 })
 
@@ -193,6 +196,22 @@ describe('the GitHub source promotion for an Acorn link', () => {
     checks: [],
     threads: [],
   }
+
+  it('titles a task from the PR list with the number and the PR name', async () => {
+    requests.responses.set(pullRoute('acme', 'widget', '42'), detail)
+    requests.responses.set(tasksRoute, [])
+
+    await expect(
+      promotePullToTask(new QueryClient(), {
+        owner: 'acme',
+        repo: 'widget',
+        number: '42',
+        projectId: 'project-1',
+        headRef: 'feature/deploy',
+      }),
+    ).rejects.toThrow('Unexpected task creation')
+    expect(requests.seeds).toEqual([expect.objectContaining({ title: '#42 Fix deploy', pullNumber: 42 })])
+  })
 
   it('finds an active task by project and pull number before reading PR detail', async () => {
     const existing = task({ id: 'right-project' })

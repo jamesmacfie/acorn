@@ -30,7 +30,7 @@ reachable from the pull list.
 
 Selecting a related PR with no task offers **Create task** beside the strip. Promotion reuses the
 repository-list workflow: the new task takes the matching core project, the PR head branch and pull
-number, and any unambiguous Linear references from the PR body. If active tasks already own that PR,
+number, a title like `#1234 Fix deploy`, and any unambiguous Linear references from the PR body. If active tasks already own that PR,
 the offer is replaced by a control that opens the one owner, or by a chooser over several.
 
 Within a task PR body, another GitHub PR link is a `plugin:select` intent for the existing PR pane,
