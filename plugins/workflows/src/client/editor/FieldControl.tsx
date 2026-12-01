@@ -85,7 +85,7 @@ function RouteSelect(props: {
           ...(options() ?? []).map((option) => ({
             value: option.value,
             label: option.label,
-            title: option.description,
+            detail: option.description,
           })),
         ]}
         onChange={props.onChange}
@@ -216,7 +216,7 @@ export default function FieldControl(props: {
                   ...(props.options ?? props.field.options ?? []).map((option) => ({
                     value: option.value,
                     label: option.label,
-                    title: option.description,
+                    detail: option.description,
                   })),
                 ]}
                 onChange={change}

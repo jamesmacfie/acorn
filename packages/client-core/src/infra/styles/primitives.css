@@ -163,6 +163,13 @@ textarea.ui-input[data-grow] { flex: 1; min-height: 0; resize: none; }
 .ui-select-option-stack > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-select-group { padding: var(--space-2) var(--space-3); font-size: var(--fs-xs); }
 .ui-select-option-description { font-size: var(--fs-xs); color: var(--text-muted); }
+/* An option's chips sit after its label and never wrap or shrink; the label gives way first. */
+.ui-select-chips { flex: none; display: inline-flex; gap: var(--space-2); }
+/* The active option's detail. Beside the list it's a surface of its own, drawn inside the list so a
+   press on it isn't a press outside. Select.tsx picks the side and sets the offset. */
+.ui-select-detail { font-size: var(--fs-sm); color: var(--text-muted); overflow-wrap: anywhere; }
+.ui-select-detail[data-side='foot'] { margin-top: var(--space-1); padding: var(--space-3) var(--space-4); border-top: var(--surface-border); }
+.ui-select-detail:not([data-side='foot']) { position: absolute; top: 0; padding: var(--space-3) var(--space-4); }
 
 .ui-field { display: flex; flex-direction: column; gap: var(--space-3); }
 .ui-field[data-layout='row'] { flex-direction: row; align-items: center; gap: var(--space-4); }

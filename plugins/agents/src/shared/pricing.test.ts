@@ -3,6 +3,7 @@ import {
   claudeModelPrice,
   codexModelPrice,
   emptyAgentPricingPreferences,
+  modelCostChip,
   parseAgentPricingPreferences,
   validateAgentPricingPreferences,
 } from './pricing'
@@ -150,5 +151,20 @@ describe('agent pricing preferences', () => {
     )
     expect(parsed.claude.overrides).toHaveLength(1)
     expect(parsed.codex).toEqual({ overrides: [], customModels: [] })
+  })
+
+  it('bands a model for its picker chip, by id or by the label Claude gives an alias', () => {
+    const none = emptyAgentPricingPreferences()
+    expect(modelCostChip('codex', { value: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' }, none)).toBe('$$$')
+    expect(modelCostChip('claude', { value: 'opus', label: 'Opus 5.5' }, none)).toBe('$$$')
+    expect(modelCostChip('claude', { value: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5' }, none)).toBe('$')
+    expect(modelCostChip('claude', { value: 'default', label: 'Default (recommended)' }, none)).toBeNull()
+
+    const cheaper = emptyAgentPricingPreferences()
+    cheaper.claude.overrides.push({
+      catalogId: 'opus-5-5',
+      price: { input: 1, output: 10, cacheWrite: 1, cacheRead: 0.1 },
+    })
+    expect(modelCostChip('claude', { value: 'opus', label: 'Opus 5.5' }, cheaper)).toBe('$$')
   })
 })

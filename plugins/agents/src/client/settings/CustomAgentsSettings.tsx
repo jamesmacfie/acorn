@@ -338,7 +338,7 @@ function AgentEditor(props: {
                       ...option.values.map((value) => ({
                         value: value.value,
                         label: value.label,
-                        title: value.description,
+                        detail: value.description,
                       })),
                     ]}
                     onChange={(value) => chooseOption(option.id, value)}

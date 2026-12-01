@@ -143,7 +143,11 @@ export type ManagedAgentsBridge = {
   ): Promise<AgentSession>
   fork(sessionId: string, title?: string): Promise<AgentSession>
   btw(sessionId: string, requestedConfigOptions?: Record<string, string>): Promise<AgentSession>
-  handoff(sessionId: string, target: SessionHandoffTarget): Promise<AgentSession>
+  handoff(
+    sessionId: string,
+    target: SessionHandoffTarget,
+    options?: { phoneWithoutShell?: boolean },
+  ): Promise<AgentSession>
   compact(sessionId: string): Promise<void>
   sessionMcp(sessionId: string): Promise<AgentSessionMcp>
   setSessionMcp(sessionId: string, enabled: string[]): Promise<AgentSessionMcp>
@@ -648,7 +652,11 @@ export const managedAgents = new Hono<AppEnv>()
   .post('/sessions/:sessionId/handoff', async (c) => {
     const parsed = sessionHandoffSchema.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return respondError(c, 400, 'bad_request')
-    return viaBridge(c, MANAGED_AGENTS, (bridge) => bridge.handoff(c.req.param('sessionId'), parsed.data))
+    return viaBridge(c, MANAGED_AGENTS, (bridge) =>
+      bridge.handoff(c.req.param('sessionId'), parsed.data, {
+        phoneWithoutShell: isPhoneWithoutShell(c.get('principal')),
+      }),
+    )
   })
   .post('/sessions/:sessionId/compact', (c) =>
     viaBridge(c, MANAGED_AGENTS, async (bridge) => {

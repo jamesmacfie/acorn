@@ -407,7 +407,7 @@ export default function AgentSessionDefaultsSettings(props: { context?: PageCont
                             ...option.values.map((value) => ({
                               value: value.value,
                               label: value.label,
-                              title: value.description,
+                              detail: value.description,
                             })),
                           ]}
                           onChange={(value) => void pin.run(() => choose(provider.id, option.id, value))}

@@ -108,7 +108,7 @@ export default function SpawnedAgentDefaultsSettings(props: {
                               ...option.values.map((value) => ({
                                 value: value.value,
                                 label: value.label,
-                                title: value.description,
+                                detail: value.description,
                               })),
                             ]}
                             onChange={(value) => void save.run(() => chooseOption(provider().id, option.id, value))}

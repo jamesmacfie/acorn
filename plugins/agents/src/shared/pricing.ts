@@ -377,6 +377,27 @@ export function agentModelPrice(
   return null
 }
 
+/** A model's price band for a picker chip, by output price per million tokens: `$` up to $5, `$$`
+ *  under $20, `$$$` from $20. Null when the catalog doesn't know the model, because a wrong price is
+ *  worse than none. */
+export function modelCostChip(
+  providerId: string,
+  model: { value: string; label: string },
+  preferences: AgentPricingPreferences,
+): string | null {
+  // Claude offers its newest models by alias (`opus`, `sonnet`), which the catalog can't place, but
+  // labels them "Opus 5.5". Read as `opus-5-5`, the label matches the catalog's own model ids.
+  const labelId = model.label
+    .trim()
+    .toLowerCase()
+    .replace(/[\s.]+/g, '-')
+  const price =
+    agentModelPrice(providerId, model.value, Date.now(), preferences) ??
+    agentModelPrice(providerId, labelId, Date.now(), preferences)
+  if (!price) return null
+  return price.output <= 5 ? '$' : price.output < 20 ? '$$' : '$$$'
+}
+
 export type AgentUsageTokens = {
   provider: string
   model: string | null

@@ -160,7 +160,7 @@ paint containment would clip a card's focus ring.
 | `IconButton` | stop | Its text `label` is the control, since the terminal has no Lucide or SVG rendering |
 | `Input` | stop | A field taking the room its row has left. Owns keys while focused |
 | `Textarea` | stop | A boxed multi-line field. Owns keys. `rows` is a floor rather than a fixed height, so an empty field still stands its ground and a full one grows past it. The frame lights in the accent tone while the keys are inside. A caller drawing its own frame, such as `Composer`, turns this one off |
-| `Select` | stop | `[ value ▾ ]`, or `value▾` for a bare control, opening a `Menu` |
+| `Select` | stop | `[ value ▾ ]`, or `value▾` for a bare control, opening a `Menu`. An option's chips follow its label in brackets. An option's detail card isn't drawn |
 | `Checkbox` | stop | `[x] label`; Space toggles |
 | `SegmentedControl` | collection | `( a \| [b] \| c )`, the selected one in brackets. An option's `detail` picture is desktop-only, so the labels carry the choice |
 | `ToggleButton` | stop | `[x] label` |

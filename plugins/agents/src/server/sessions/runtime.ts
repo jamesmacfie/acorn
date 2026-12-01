@@ -1121,7 +1121,17 @@ export class ManagedAgentRuntime {
    * and the source's queue is emptied. The source's turns are cancelled only once the new session and
    * its turns are stored, so a failure part way never loses a follow-up.
    */
-  async handoff(sessionId: string, target: SessionHandoffTarget): Promise<AgentSession> {
+  async handoff(
+    sessionId: string,
+    target: SessionHandoffTarget,
+    // Set for a phone without shell access (./phoneTurns.ts).
+    caller: { phoneWithoutShell?: boolean } = {},
+  ): Promise<AgentSession> {
+    if (caller.phoneWithoutShell)
+      assertPhoneKeepsAsking(
+        target.providerId,
+        Object.entries(target.requestedConfigOptions ?? {}).map(([id, value]) => ({ id, value })),
+      )
     const source = await this.store.requireSession(sessionId)
     if (source.archivedAt || source.runtimeState === 'archived') throw new Error('This session is archived.')
     if (source.controller !== 'acorn')
@@ -1177,7 +1187,8 @@ export class ManagedAgentRuntime {
       await this.enqueueTurn(next.id, {
         input: index === 0 ? [context, ...input] : input,
         source: 'interactive',
-        effectivePolicy: {},
+        // A phone's turn keeps its mark, so the engine still holds it to a session that asks first.
+        effectivePolicy: turn.effectivePolicy.fromPhoneWithoutShell === true ? { fromPhoneWithoutShell: true } : {},
         idempotencyKey: randomUUID(),
       })
     }

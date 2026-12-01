@@ -208,7 +208,7 @@ export const NODE_SUPPORT = {
   IconButton: { dom: 'full', tui: 'reduced', loss: 'the text label is the control; the icon name is not drawn' },
   Input: { dom: 'full', tui: 'full' },
   Textarea: { dom: 'full', tui: 'full' },
-  Select: { dom: 'full', tui: 'full' },
+  Select: { dom: 'full', tui: 'reduced', loss: "an option's detail card isn't drawn" },
   Checkbox: { dom: 'full', tui: 'full' },
   SegmentedControl: { dom: 'full', tui: 'full' },
   ToggleButton: { dom: 'full', tui: 'full' },

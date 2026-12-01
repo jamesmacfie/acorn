@@ -197,7 +197,7 @@ export function managedAgentsBridge(
     patchSession: (sessionId, patch, options) => guarded(() => runtime.patchSession(sessionId, patch, options)),
     fork: (sessionId, title) => guarded(() => runtime.fork(sessionId, title)),
     btw: (sessionId, requestedConfigOptions) => guarded(() => runtime.btw(sessionId, requestedConfigOptions)),
-    handoff: (sessionId, target) => guarded(() => runtime.handoff(sessionId, target)),
+    handoff: (sessionId, target, options) => guarded(() => runtime.handoff(sessionId, target, options)),
     compact: (sessionId) => guarded(() => runtime.compact(sessionId)),
     sessionMcp: (sessionId) => guarded(() => runtime.sessionMcp(sessionId)),
     setSessionMcp: (sessionId, enabled) => guarded(() => runtime.setSessionMcpServers(sessionId, enabled)),

@@ -81,6 +81,9 @@ import {
 import { captureReferences, refreshAutomaticContext } from './contextOperations'
 import { submitTurn } from './submitOperation'
 import { unguardedCommandsWarning } from '../../shared/unguardedCommands'
+import { emptyAgentPricingPreferences, modelCostChip } from '../../shared/pricing'
+import { agentPricingOptions } from '../pricingClient'
+import { createQuery } from '@tanstack/solid-query'
 import {
   AUTOMATIC_TASK_CONTEXT_SOURCE,
   TASK_CONTEXT_CONTRIBUTION_ID,
@@ -179,6 +182,16 @@ export default function AgentComposer(props: {
     { equals: sameAgentConfigOptions },
   )
   const terminalOptions = createMemo(() => configOptions().filter((option) => option.category !== 'permission'))
+  const pricing = createQuery(() => agentPricingOptions())
+  // A select's rows for one option. Models carry a cost chip, priced with the person's own overrides.
+  const selectOptions = (option: AgentConfigOption) =>
+    option.values.map((value) => {
+      const chip =
+        option.category === 'model'
+          ? modelCostChip(props.session.providerId, value, pricing.data ?? emptyAgentPricingPreferences())
+          : null
+      return { value: value.value, label: value.label, detail: value.description, ...(chip ? { chips: [chip] } : {}) }
+    })
   const unguardedWarning = createMemo(() => unguardedCommandsWarning(configOptions()))
   const commands = createMemo(() => {
     const value = props.session.config.commands
@@ -608,11 +621,7 @@ export default function AgentComposer(props: {
                 value={option.currentValue ?? ''}
                 disabled={props.disabled || props.starting || pendingPick(option)}
                 onChange={(value) => void updateOption(option, value)}
-                options={option.values.map((value) => ({
-                  value: value.value,
-                  label: value.label,
-                  title: value.description,
-                }))}
+                options={selectOptions(option)}
               />
             </Field>
           )}
@@ -777,11 +786,7 @@ export default function AgentComposer(props: {
                     value={option.currentValue ?? ''}
                     disabled={props.disabled || props.starting || pendingPick(option)}
                     onChange={(value) => void updateOption(option, value)}
-                    options={option.values.map((value) => ({
-                      value: value.value,
-                      label: value.label,
-                      title: value.description,
-                    }))}
+                    options={selectOptions(option)}
                   />
                 </Inline>
               )}

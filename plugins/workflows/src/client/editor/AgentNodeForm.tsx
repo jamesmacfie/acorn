@@ -66,7 +66,11 @@ export default function AgentNodeForm(props: {
               value={props.step.configOptions?.[option.id] ?? ''}
               options={[
                 { value: '', label: option.currentValue ? `Default (${option.currentValue})` : 'Default' },
-                ...option.values.map((value) => ({ value: value.value, label: value.label, title: value.description })),
+                ...option.values.map((value) => ({
+                  value: value.value,
+                  label: value.label,
+                  detail: value.description,
+                })),
               ]}
               onChange={(value) => setOption(option.id, value)}
             />

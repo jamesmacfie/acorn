@@ -31,7 +31,11 @@
               },
               {
                 "value": "production",
-                "label": "Production"
+                "label": "Production",
+                "chips": [
+                  "Live"
+                ],
+                "detail": "Deploys to the servers customers use. Runs the full test suite first."
               }
             ]
           },

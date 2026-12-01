@@ -164,6 +164,36 @@ describe('handing a session off', () => {
     ).rejects.toThrow(/active turn/)
   })
 
+  it("keeps a phone's mark on the turns it moves and refuses a phone a mode that doesn't ask", async () => {
+    const { source, second } = await limited()
+    // As the turn route marks a turn a phone without shell access sent.
+    await runtime.store.cancelTurn(second.id)
+    const phone = await runtime.enqueueTurn(source.id, {
+      input: [{ type: 'text', text: 'Sent from the phone' }],
+      source: 'interactive',
+      effectivePolicy: { fromPhoneWithoutShell: true },
+      idempotencyKey: randomUUID(),
+    })
+    expect(phone.effectivePolicy.fromPhoneWithoutShell).toBe(true)
+
+    await expect(
+      runtime.handoff(
+        source.id,
+        { providerId: 'claude', requestedConfigOptions: { mode: 'bypassPermissions' } },
+        { phoneWithoutShell: true },
+      ),
+    ).rejects.toThrow(/asks before each command/)
+
+    const next = await runtime.handoff(
+      source.id,
+      { providerId: 'fake', requestedConfigOptions: { model: 'small' } },
+      { phoneWithoutShell: true },
+    )
+    const [first, moved] = (await runtime.store.snapshot(next.id)).turns
+    expect(first!.effectivePolicy.fromPhoneWithoutShell).toBeUndefined()
+    expect(moved!.effectivePolicy.fromPhoneWithoutShell).toBe(true)
+  })
+
   it('refuses a workflow step', async () => {
     const source = await createSource({}, 'workflow')
     await expect(

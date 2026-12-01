@@ -1,7 +1,9 @@
-import { createSignal, For, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, createUniqueId, For, onMount, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { createAnchoredPopover, type AnchoredPopover } from '../../lib/controls/anchor'
 import { createDomCollection } from '../../keys/collection'
+import { isNarrow } from '../../lib/layout/narrowView'
+import { Badge } from '../content/Badge'
 import { claimField, FieldProvider, NO_FIELD, type ControlOwn } from './controlAttrs'
 import { DropdownTrigger } from './DropdownTrigger'
 import { Input } from './Input'
@@ -12,6 +14,10 @@ import { Input } from './Input'
  *  a box above four rows is noise. */
 const FILTER_FROM = 8
 
+/** The detail card's width beside the list, and the room it needs on that side before it goes there. */
+const DETAIL_WIDTH = 256
+const DETAIL_GAP = 8
+
 /** One row of a Select. A row that needs markup wants a Picker, or a Menu. */
 export type SelectOption = {
   value: string
@@ -20,9 +26,12 @@ export type SelectOption = {
    *  and ends in an ellipsis, rather than wrapping. The trigger shows the label alone. */
   description?: string
   group?: string
-  /** The long form, on hover. Agents' model list uses it for the model's description. */
-  title?: string
   disabled?: boolean
+  /** A few words each, drawn as small tags after the label in the open list. */
+  chips?: readonly string[]
+  /** The long form, in a card beside the open list while this row is under the pointer or holds
+   *  focus. A card rather than a hover tip, so a keyboard reaches it too. */
+  detail?: string
 }
 
 /** The open list. Mounted only while the popover is open, so the row refs, the filter text and the
@@ -55,6 +64,33 @@ function SelectList(props: {
   // membership is only knowable at the moment a key arrives (../../keys/collection.ts).
   const enabled = () => [...(listRef?.querySelectorAll<HTMLButtonElement>('.ui-menu-item:not([disabled])') ?? [])]
   const collection = createDomCollection({ selector: '.ui-menu-item' })
+  // The row the detail card describes: the one under the pointer, else the one holding focus, else
+  // the current value. From the filter box it's the top match, because that's what Enter takes.
+  const [hovered, setHovered] = createSignal<string>()
+  // `null` while the filter box has focus.
+  const [focused, setFocused] = createSignal<string | null>()
+  const active = () => {
+    const value = hovered() ?? (focused() === null ? topMatch()?.value : focused()) ?? props.value()
+    return props.options().find((option) => option.value === value)
+  }
+  const detailId = createUniqueId()
+  // Beside the list on whichever side has room, else along its foot. A phone's list is a sheet across
+  // the whole width, so it always goes at the foot there.
+  const [detailSide, setDetailSide] = createSignal<'right' | 'left' | 'foot'>('right')
+  createEffect(() => {
+    props.popover.position()
+    const rect = listRef?.getBoundingClientRect()
+    const room = DETAIL_WIDTH + DETAIL_GAP * 2
+    setDetailSide(
+      !rect || isNarrow()
+        ? 'foot'
+        : window.innerWidth - rect.right >= room
+          ? 'right'
+          : rect.left >= room
+            ? 'left'
+            : 'foot',
+    )
+  })
   // The list sizes itself to its longest row. With a filter box, that row can be filtered out, so
   // hold the width it opened at rather than shrinking and growing on every keystroke.
   const [heldWidth, setHeldWidth] = createSignal<number>()
@@ -87,6 +123,16 @@ function SelectList(props: {
           ...props.popover.surfaceStyle(),
           ...(heldWidth() === undefined ? {} : { width: `${heldWidth()}px` }),
         }}
+        // Moving onto the card doesn't leave the list, because the card is drawn inside it, so the
+        // card keeps describing the row it was opened for.
+        onPointerLeave={() => setHovered(undefined)}
+        onFocusIn={(event) =>
+          setFocused(
+            event.target === filterRef
+              ? null
+              : (event.target as HTMLElement).closest<HTMLElement>('[role=option]')?.dataset.value,
+          )
+        }
         onKeyDown={(event) => {
           // From the filter box the rows are somewhere to go, not somewhere you already are: Enter
           // takes the top match and ArrowDown steps into the list. Every other key is typing, and
@@ -132,7 +178,8 @@ function SelectList(props: {
                   data-value={option.value}
                   aria-selected={option.value === props.value()}
                   disabled={option.disabled}
-                  data-tip={option.title}
+                  aria-describedby={option.detail && active()?.value === option.value ? detailId : undefined}
+                  onPointerEnter={() => setHovered(option.value)}
                   onClick={() => props.onPick(option)}
                 >
                   <Show when={option.description} fallback={<span class="ui-menu-label">{option.label}</span>}>
@@ -143,11 +190,32 @@ function SelectList(props: {
                       </span>
                     )}
                   </Show>
+                  <Show when={option.chips?.length}>
+                    <span class="ui-select-chips">
+                      <For each={option.chips}>{(chip) => <Badge size="xs">{chip}</Badge>}</For>
+                    </span>
+                  </Show>
                 </button>
               </>
             )}
           </For>
         </div>
+        <Show when={active()?.detail}>
+          {(detail) => (
+            <div
+              id={detailId}
+              class={detailSide() === 'foot' ? 'ui-select-detail' : 'ui-popover ui-select-detail'}
+              data-side={detailSide()}
+              style={
+                detailSide() === 'foot'
+                  ? undefined
+                  : { width: `${DETAIL_WIDTH}px`, [detailSide()]: `calc(100% + ${DETAIL_GAP}px)` }
+              }
+            >
+              {detail()}
+            </div>
+          )}
+        </Show>
       </div>
     </Portal>
   )

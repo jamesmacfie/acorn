@@ -5,12 +5,13 @@ import type { PickerProps } from '@acorn/client-core/kit/components/inputs/Picke
 import type { Size } from '@acorn/client-core/kit/tokens'
 import { COLLECTION_INTENTS, createCollectionIntents, type Intent } from '@acorn/client-core/kit/keys'
 import { stop } from '../../keys/stops'
-import { flatten, Line, slot } from '../cells'
+import { flatten, Line, Run, slot } from '../cells'
 import { litControl } from '../roles'
 import { Menu } from '../grouping/menu'
 import { Input } from './fields'
 
-/** `[ value ▾ ]`, or a compact `value▾` for a bare control, opening a `Menu`. */
+/** `[ value ▾ ]`, or a compact `value▾` for a bare control, opening a `Menu`. An option's chips follow
+ *  its label in brackets. Its `detail` card is a desktop picture and isn't drawn here. */
 export function Select(props: SelectProps) {
   const current = () => props.options.find((option) => option.value === props.value)
   return (
@@ -32,6 +33,7 @@ export function Select(props: SelectProps) {
               </Show>
               <Option
                 label={option.label}
+                chips={option.chips}
                 chosen={option.value === props.value}
                 disabled={option.disabled}
                 onPress={() => {
@@ -52,7 +54,13 @@ export function Select(props: SelectProps) {
  *  Shared by `Select` and anything else that draws a plain list inside a `Menu`. The chosen row keeps
  *  the `match` role it has everywhere else in the kit; focus wins over it, because a reader moving
  *  through a list needs to see where they are more than what they had. */
-function Option(props: { label: string; chosen?: boolean; disabled?: boolean; onPress: () => void }) {
+function Option(props: {
+  label: string
+  chips?: readonly string[]
+  chosen?: boolean
+  disabled?: boolean
+  onPress: () => void
+}) {
   const control = stop({ onPress: () => props.onPress(), disabled: () => !!props.disabled })
   const lit = () =>
     control.focused()
@@ -63,7 +71,11 @@ function Option(props: { label: string; chosen?: boolean; disabled?: boolean; on
         }
   return (
     <box flexDirection="row" flexShrink={0} ref={control.ref}>
-      <Line {...lit()}>{props.label}</Line>
+      {/* One text, so a line too narrow for both clips the chips at its end before the label. */}
+      <text wrapMode="none">
+        <Run {...lit()}>{props.label}</Run>
+        <Run role="muted">{props.chips?.map((chip) => ` (${chip})`).join('') ?? ''}</Run>
+      </text>
     </box>
   )
 }

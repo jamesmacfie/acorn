@@ -31,7 +31,7 @@ does. A row keeps `title` on purpose, because the styled tip opens at once and w
 row of a file tree under a moving pointer.
 
 Kit nodes write `data-tip`, never `title`. A `title` prop on `Button`, `IconButton`, `Chip`,
-`Checkbox`, `Menu.Item`, a `Select` option, a `SegmentedControl` option, a `Tabs` tab, `Input`,
+`Checkbox`, `Menu.Item`, a `SegmentedControl` option, a `Tabs` tab, `Input`,
 `Textarea`, and `Icon` draws as the styled tip. `Button`'s `tip` wins over its `title`. An
 `IconButton` with neither shows its `label`. `Badge`, `StatusDot`, and `Link` take a `tip` of their
 own. A tipped badge is a tab stop, as a tipped `Text` is. A dot's tip is asked for, not taken from its

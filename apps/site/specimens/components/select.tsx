@@ -16,7 +16,12 @@ export default function SelectSpecimen() {
       options={[
         { value: 'preview', label: 'Preview' },
         { value: 'staging', label: 'Staging' },
-        { value: 'production', label: 'Production' },
+        {
+          value: 'production',
+          label: 'Production',
+          chips: ['Live'],
+          detail: 'Deploys to the servers customers use. Runs the full test suite first.',
+        },
       ]}
     />
   )
