@@ -153,6 +153,16 @@ export const patchAgentSessionSchema = z.object({
   config: z.record(z.string(), z.unknown()).optional(),
 })
 
+// Where a handoff goes (docs/managed-agents/sessions.md § Handoffs). Absent `account` is the harness's
+// default login; the two switches default on.
+export const sessionHandoffSchema = z.object({
+  providerId: z.string().min(1).max(100),
+  account: z.string().regex(ACCOUNT_NAME_PATTERN).optional(),
+  requestedConfigOptions: z.record(z.string(), z.string()).optional(),
+  copyHistory: z.boolean().optional(),
+  moveQueued: z.boolean().optional(),
+})
+
 export const sessionGoalSchema = z.object({ objective: z.string().trim().min(1).max(2_000).nullable() })
 
 export const patchQueuedTurnSchema = z.object({
@@ -167,6 +177,7 @@ export const agentWaitQuerySchema = z.object({
 })
 
 export type CreateAgentSessionInput = z.infer<typeof createAgentSessionSchema>
+export type SessionHandoffTarget = z.infer<typeof sessionHandoffSchema>
 export type ImportAgentTranscriptInput = z.infer<typeof importAgentTranscriptSchema>
 // `plugin` is the one source no HTTP caller may claim. Only the session messenger writes it, with the
 // host's `sentBy` (`SessionMessages`), so the schema above leaves it out.

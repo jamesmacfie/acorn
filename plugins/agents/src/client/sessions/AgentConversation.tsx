@@ -34,6 +34,8 @@ import TerminalConversationShortcuts from './TerminalConversationShortcuts'
 import { agentProvidersOptions } from '../providersClient'
 import { canSteer } from './steering'
 import SessionGoal from './SessionGoal'
+import { HandoffBanner, HandoffPointer } from './SessionHandoff'
+import { handoffSuccessor } from './handoff'
 
 // One session's conversation: its transcript, its queue, and the box you answer it in.
 //
@@ -52,6 +54,8 @@ export default function AgentConversation(
     /** Focus the composer on navigation. Only the Agent pane opts in, so other conversation surfaces
      *  do not compete for focus. */
     autoFocus?: boolean
+    /** Opens the handoff picker, from the usage-limit card. Only the Agent pane has one. */
+    onHandoff?: () => void
   },
 ) {
   // The transcript, its effects and its local controls belong to one session. Keep that owner keyed
@@ -78,7 +82,7 @@ export default function AgentConversation(
 
 function SessionConversation(input: {
   sessionId: string
-  conversation: AgentConversationProps & { autoFocus?: boolean }
+  conversation: AgentConversationProps & { autoFocus?: boolean; onHandoff?: () => void }
 }) {
   const props = input.conversation
   const sessionId = () => input.sessionId
@@ -121,6 +125,10 @@ function SessionConversation(input: {
   const session = createMemo(() => stored() ?? snapshot()?.session)
   const previousAutomaticContext = createMemo(() => latestAutomaticTaskContext(snapshot()?.turns ?? []))
   const providers = createQuery(() => agentProvidersOptions())
+  const listedProviders = () => (providers.isPending ? undefined : providers.data)
+  // Client-only: the old session's pointer comes back on every mount, and "keep using" lasts for this one.
+  const successor = createMemo(() => (session() ? handoffSuccessor(session()!) : undefined))
+  const [keepUsing, setKeepUsing] = createSignal(false)
   // `.data` only once there is some, because reading it on an empty cache suspends the conversation.
   const steerable = createMemo(() => {
     const current = session()
@@ -232,6 +240,7 @@ function SessionConversation(input: {
       >
         {(narrowed) => (
           <>
+            <HandoffBanner session={narrowed().session} providers={listedProviders()} />
             <AgentTranscript
               taskId={narrowed().session.taskId}
               snapshot={narrowed()}
@@ -256,6 +265,7 @@ function SessionConversation(input: {
               steerable={steerable()}
               onChanged={reload}
               onError={setError}
+              onHandoff={props.onHandoff}
             />
           </>
         )}
@@ -280,51 +290,62 @@ function SessionConversation(input: {
             <Show when={mcpOpen()}>
               <AgentMcpPanel sessionId={current().id} onClose={() => setMcpOpen(false)} />
             </Show>
-            <AgentComposer
-              session={current()}
-              onMcp={() => setMcpOpen(true)}
-              onGoal={() => setGoalEditorTick((tick) => tick + 1)}
-              disabled={
-                props.composerDisabled || current().controller !== 'acorn' || current().runtimeState === 'archived'
-              }
-              starting={agentSessionIsStarting(current())}
-              steerable={steerable()}
-              autoFocus={props.autoFocus}
-              previousAutomaticContext={previousAutomaticContext()}
-              // The transcript view controls, on the composer's own top row so they line up with the
-              // model and effort selects. They act on the sibling transcript; the composer only hosts them.
-              viewControls={
-                <Only hosts={['dom']}>
-                  <IconButton
-                    icon="arrow-up-to-line"
-                    label="Scroll to the top of the transcript"
-                    tip="Go to top"
-                    onPress={() => scrollControls()?.toTop()}
-                  />
-                  <IconButton
-                    icon="arrow-down-to-line"
-                    label="Scroll to the bottom of the transcript"
-                    tip="Go to bottom"
-                    onPress={() => scrollControls()?.toBottom()}
-                  />
-                  <IconButton
-                    icon="messages-square"
-                    label="Show only agent and user messages"
-                    tip="Chats only"
-                    pressed={chatsOnly()}
-                    onPress={toggleChatsOnly}
-                  />
-                  <IconButton
-                    icon="fold-vertical"
-                    label="Collapse every tool card"
-                    tip="Collapse all"
-                    onPress={() => setCollapseTick((tick) => tick + 1)}
-                  />
-                </Only>
-              }
-              onSessionUpdated={managedAgentStore.upsertSession}
-              onSent={reload}
-            />
+            <Show when={!keepUsing() ? successor() : undefined}>
+              {(next) => (
+                <HandoffPointer
+                  successor={next()}
+                  providers={listedProviders()}
+                  onKeepUsing={() => setKeepUsing(true)}
+                />
+              )}
+            </Show>
+            <Show when={keepUsing() || !successor()}>
+              <AgentComposer
+                session={current()}
+                onMcp={() => setMcpOpen(true)}
+                onGoal={() => setGoalEditorTick((tick) => tick + 1)}
+                disabled={
+                  props.composerDisabled || current().controller !== 'acorn' || current().runtimeState === 'archived'
+                }
+                starting={agentSessionIsStarting(current())}
+                steerable={steerable()}
+                autoFocus={props.autoFocus}
+                previousAutomaticContext={previousAutomaticContext()}
+                // The transcript view controls, on the composer's own top row so they line up with the
+                // model and effort selects. They act on the sibling transcript; the composer only hosts them.
+                viewControls={
+                  <Only hosts={['dom']}>
+                    <IconButton
+                      icon="arrow-up-to-line"
+                      label="Scroll to the top of the transcript"
+                      tip="Go to top"
+                      onPress={() => scrollControls()?.toTop()}
+                    />
+                    <IconButton
+                      icon="arrow-down-to-line"
+                      label="Scroll to the bottom of the transcript"
+                      tip="Go to bottom"
+                      onPress={() => scrollControls()?.toBottom()}
+                    />
+                    <IconButton
+                      icon="messages-square"
+                      label="Show only agent and user messages"
+                      tip="Chats only"
+                      pressed={chatsOnly()}
+                      onPress={toggleChatsOnly}
+                    />
+                    <IconButton
+                      icon="fold-vertical"
+                      label="Collapse every tool card"
+                      tip="Collapse all"
+                      onPress={() => setCollapseTick((tick) => tick + 1)}
+                    />
+                  </Only>
+                }
+                onSessionUpdated={managedAgentStore.upsertSession}
+                onSent={reload}
+              />
+            </Show>
           </>
         )}
       </Show>

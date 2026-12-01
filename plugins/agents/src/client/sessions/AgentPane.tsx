@@ -52,6 +52,8 @@ import { HOST } from '@acorn/plugin-api/ui/tokens'
 import { registerSessionActionCommands } from '../commands'
 import { WORKFLOW_CONTROL } from '../../contract/workflowControl'
 import AgentConversation from './AgentConversation'
+import { handoffTargets, mayHandOff } from './handoff'
+import { SessionHandoffModal } from './SessionHandoff'
 import AgentUsageIndicator from '../usage/AgentUsageIndicator'
 import ProviderGlyph, { providerMarkName } from './ProviderGlyph'
 import RuntimeStateIcon, { SubagentStateIcon } from './RuntimeStateIcon'
@@ -585,6 +587,18 @@ function AgentSessionDialogs(props: { task: Task; model: AgentPaneModel }) {
           </Modal>
         )}
       </Show>
+      <Show when={model.dialog()?.kind === 'handoff' ? model.dialog()!.session : undefined} keyed>
+        {(session) => (
+          <SessionHandoffModal
+            session={session}
+            providers={model.providers()}
+            targets={handoffTargets(session, model.choices())}
+            queued={session.queuedTurns}
+            onDismiss={() => model.setDialog(null)}
+            onHandoff={(target) => model.handOff(session, target)}
+          />
+        )}
+      </Show>
       <Show when={model.dialog()?.kind === 'summary' ? model.dialog()!.session : undefined} keyed>
         {(session) => <SessionSummaryModal session={session} onDismiss={() => model.setDialog(null)} />}
       </Show>
@@ -712,6 +726,11 @@ export default function AgentPaneDetail(props: { task: Task; model: AgentPaneMod
               autoFocus={autoFocus && !archived() && formFactor() !== 'narrow'}
               composerDisabled={archived()}
               note={archived() ? 'This task is archived. Restore it to send a message.' : undefined}
+              onHandoff={
+                !archived() && mayHandOff(narrowed(), model.choices())
+                  ? () => model.setDialog({ kind: 'handoff', session: narrowed() })
+                  : undefined
+              }
             />
           )
           // The side question in the sized first column and the session in the rest, so the session

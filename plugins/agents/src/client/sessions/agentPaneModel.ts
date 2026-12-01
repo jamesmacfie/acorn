@@ -46,6 +46,8 @@ import {
 import { customAgentsOptions } from '../settings/customAgentsClient'
 import { agentSessionDefaultsOptions } from '../settings/sessionDefaultsClient'
 import { agentProvidersOptions, followAgentProviders, refreshAgentProviders } from '../providersClient'
+import type { SessionHandoffTarget } from '../../shared/schemas'
+import { mayHandOff } from './handoff'
 
 // Everything the Agent pane's two regions have to agree on.
 //
@@ -71,7 +73,7 @@ export type SessionAction = {
  *  are dialogs. The session travels with the dialog, because the sidebar's row menu can act on a
  *  session that is not the open one. */
 export type AgentDialog = {
-  kind: 'rename' | 'archive' | 'summary' | 'session-id' | 'executable'
+  kind: 'rename' | 'archive' | 'summary' | 'session-id' | 'executable' | 'handoff'
   session: AgentSession
 }
 
@@ -283,6 +285,17 @@ export function createAgentPaneModel(task: Task, pane: PaneModelContext) {
     }, false)
   }
 
+  /** Moves the session onto the picked harness or account and opens the new one where it was. */
+  async function handOff(session: AgentSession, target: SessionHandoffTarget) {
+    await action(async () => {
+      const next = await managedAgentApi.handoffTo(session.id, target)
+      setDialog(null)
+      managedAgentStore.upsertSession(next)
+      selectManagedSession(task.id, next.id)
+      await Promise.all([managedAgentStore.loadSnapshot(next.id), managedAgentStore.loadSnapshot(session.id)])
+    }, false)
+  }
+
   /** Starts a side session from the open one, in the harness's read-only mode when it has one, and
    *  opens it beside the conversation. A phone and the terminal have no room for two conversations,
    *  so there it opens in place, as if picked in the sidebar. */
@@ -443,8 +456,22 @@ export function createAgentPaneModel(task: Task, pane: PaneModelContext) {
     if (!session) return []
     const hasTextPrompt =
       snapshot()?.turns[0]?.input.some((part) => part.type === 'text' && !!part.text.trim()) ?? false
+    const running = snapshot()?.turns.some((turn) => turn.status === 'active' || turn.status === 'dispatching') ?? false
     return [
       { id: 'fork', label: 'Fork session', icon: 'git-fork', run: () => void fork() },
+      ...(mayHandOff(session, choices())
+        ? [
+            {
+              id: 'handoff',
+              label: 'Hand off to…',
+              icon: 'arrow-right-left',
+              // Two agents in one worktree is a mess, and the Node refuses it anyway.
+              disabled: running,
+              description: running ? 'Finish or stop the running turn first.' : undefined,
+              run: () => setDialog({ kind: 'handoff', session }),
+            },
+          ]
+        : []),
       // Fine mid-turn, where the Node refuses a fork: the side session copies stored events instead.
       {
         id: 'btw',
@@ -576,6 +603,7 @@ export function createAgentPaneModel(task: Task, pane: PaneModelContext) {
       if (id) showSideSession(id, undefined)
     },
     askSideQuestion,
+    handOff,
     snapshot,
     creating,
     error,

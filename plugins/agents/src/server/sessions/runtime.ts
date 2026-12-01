@@ -1,12 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import type {
   AgentDeleteResult,
   AgentProviderDescriptor,
   AgentRequest,
   AgentSession,
   AgentSessionSnapshot,
+  AgentConfigOption,
   AgentTurn,
 } from '../../contract/wire.ts'
-import type { CreateAgentSessionInput, EnqueueAgentTurnInput } from '../../shared/schemas'
+import type { CreateAgentSessionInput, EnqueueAgentTurnInput, SessionHandoffTarget } from '../../shared/schemas'
 import {
   assertBoundedJson,
   MAX_AGENT_CONFIG_BYTES,
@@ -586,8 +588,10 @@ export class ManagedAgentRuntime {
     try {
       const live = await this.engine.ensureSession(session)
       const signal = this.engine.sessionSignal(live)
-      // Workflow steps and sessions with an origin set their own options. Forks retain theirs.
-      if (session.kind === 'interactive' && !session.parentSessionId && !session.origin) {
+      // Workflow steps and sessions with an origin set their own options. Forks retain theirs. A handoff
+      // is on another harness or account, so it starts like a new session with the picker's on top.
+      const handoff = session.config.forkKind === 'handoff'
+      if (session.kind === 'interactive' && (!session.parentSessionId || handoff) && !session.origin) {
         await this.sessionDefaults.applySaved(session.id, session.providerId, signal).catch(async (error) => {
           signal.throwIfAborted()
           await this.engine.record(session.id, null, {
@@ -601,7 +605,7 @@ export class ManagedAgentRuntime {
       // still starts on the owner's reasoning level. Not for a fork, which copies the snapshot with the
       // rest of its source's config and continues at the settings its source was running.
       const startsFromAgent = !!sessionCustomAgent(session.config) && !session.parentSessionId
-      if (session.kind === 'delegated' || session.origin || startsFromAgent) {
+      if (session.kind === 'delegated' || session.origin || startsFromAgent || handoff) {
         const owner = stringValues(session.config.requestedConfigOptions)
         // The parent agent's own picks go on top of the owner's, limited to the model and reasoning.
         const asked = stringValues(session.config.agentConfigOptions)
@@ -1109,6 +1113,81 @@ export class ManagedAgentRuntime {
         ...(requestedConfigOptions ? { requestedConfigOptions } : {}),
       },
     })
+  }
+
+  /**
+   * Moves a session onto another harness, account or model (docs/managed-agents/sessions.md §
+   * Handoffs). The new session starts from a copy of the history, takes over the source's queued turns,
+   * and the source's queue is emptied. The source's turns are cancelled only once the new session and
+   * its turns are stored, so a failure part way never loses a follow-up.
+   */
+  async handoff(sessionId: string, target: SessionHandoffTarget): Promise<AgentSession> {
+    const source = await this.store.requireSession(sessionId)
+    if (source.archivedAt || source.runtimeState === 'archived') throw new Error('This session is archived.')
+    if (source.controller !== 'acorn')
+      throw new Error('This session is controlled by a terminal. Return it to acorn to hand it off.')
+    // Workflow and delegation waiters wait on the deferred turn's ID, so moving it would strand them.
+    if (source.kind === 'workflow' || source.kind === 'delegated')
+      throw new Error('Workflow steps and delegated sessions cannot be handed off.')
+    if (await this.store.activeTurn(sessionId)) throw new Error('Finish or cancel the active turn before handing off.')
+
+    const account =
+      target.account ??
+      (await this.engine.readWhileRunning(() => this.engine.accounts.defaultAccount(target.providerId)))
+    const options = Array.isArray(source.config.configOptions)
+      ? (source.config.configOptions as AgentConfigOption[])
+      : []
+    const model = options.find((option) => option.category === 'model')
+    const sameModel = !model || (target.requestedConfigOptions?.[model.id] ?? model.currentValue) === model.currentValue
+    if (target.providerId === source.providerId && account === sessionAccount(source.config) && sameModel)
+      throw new Error('Pick a different harness, account or model to hand off to.')
+
+    const context = {
+      ...(await this.engine.forkContext(
+        source,
+        `This session was handed off from Acorn session ${source.id} ("${source.title}"). Use agent_session_read with that ID to read anything older than this copy.`,
+        target.copyHistory !== false,
+      )),
+      label: `Handed off from ${source.title}`,
+    }
+    const moving = target.moveQueued === false ? [] : await this.store.queuedTurns(sessionId)
+    const provider = (await this.providers.list()).find((candidate) => candidate.id === target.providerId)
+    if (!provider) throw new Error(`Unknown agent provider: ${target.providerId}`)
+    // An allowlist, not the source's config: account, options and the harness's own state stay behind.
+    const { customAgent, toolCeiling } = source.config
+    const next = await this.acceptSession({
+      taskId: source.taskId,
+      providerId: provider.id,
+      profileId: provider.profileId,
+      title: source.title,
+      kind: 'interactive',
+      ...(account ? { account } : {}),
+      parentSessionId: source.id,
+      config: {
+        ...(customAgent ? { customAgent } : {}),
+        ...(toolCeiling !== undefined ? { toolCeiling } : {}),
+        forkKind: 'handoff',
+        forkSourceSessionId: source.id,
+        ...(target.requestedConfigOptions ? { requestedConfigOptions: target.requestedConfigOptions } : {}),
+        ...(moving.length ? {} : { pendingForkContext: context }),
+      },
+    })
+    for (const [index, turn] of moving.entries()) {
+      const input = turn.continuationInput ?? turn.input
+      await this.enqueueTurn(next.id, {
+        input: index === 0 ? [context, ...input] : input,
+        source: 'interactive',
+        effectivePolicy: {},
+        idempotencyKey: randomUUID(),
+      })
+    }
+    if (moving.length) {
+      await (await this.engine.goals.get()).pause(sessionId)
+      // Only one still waiting: a turn the dispatcher took meanwhile is the driver's to stop, not the store's.
+      for (const turn of moving)
+        if ((await this.store.turn(turn.id))?.status === 'queued') await this.store.cancelTurn(turn.id)
+    }
+    return this.store.requireSession(next.id)
   }
 
   async deleteSession(sessionId: string): Promise<AgentDeleteResult> {

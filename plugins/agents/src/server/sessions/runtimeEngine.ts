@@ -1546,8 +1546,8 @@ export class ManagedAgentEngine {
     })
   }
 
-  forkContext(source: AgentSession, instruction?: string): ReturnType<typeof buildForkContext> {
-    return buildForkContext(this.store, source, instruction)
+  forkContext(source: AgentSession, instruction?: string, history?: boolean): ReturnType<typeof buildForkContext> {
+    return buildForkContext(this.store, source, instruction, history)
   }
 
   stopLive(sessionId: string): Promise<void> {

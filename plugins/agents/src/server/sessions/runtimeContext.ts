@@ -13,21 +13,23 @@ export const agentTurnInputText = (turn: AgentTurn): string =>
     })
     .join('\n\n')
 
-/** `instruction` opens the copy, for the agent to read before the history. */
+/** `instruction` opens the copy, for the agent to read before the history. Without `history` the part
+ *  holds only the instruction, for a handoff the person sent without the copy. */
 export async function buildForkContext(
   store: AgentStore,
   source: AgentSession,
   instruction?: string,
+  history = true,
 ): Promise<Extract<AgentTurn['input'][number], { type: 'context' }>> {
-  const snapshot = await store.exportSnapshot(source.id)
-  const { text } = renderSessionConversation(snapshot)
-  const snapshotContent = [
-    ...(instruction ? [instruction, ''] : []),
-    'This is an explicit Acorn context-copy fork, not provider-native history.',
-    'The provider has not seen this snapshot until it is included with a new turn.',
-    '',
-    text,
-  ].join('\n')
+  const snapshotContent = history
+    ? [
+        ...(instruction ? [instruction, ''] : []),
+        'This is an explicit Acorn context-copy fork, not provider-native history.',
+        'The provider has not seen this snapshot until it is included with a new turn.',
+        '',
+        renderSessionConversation(await store.exportSnapshot(source.id)).text,
+      ].join('\n')
+    : (instruction ?? '')
   return {
     type: 'context',
     contextId: randomUUID(),

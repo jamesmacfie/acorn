@@ -46,9 +46,11 @@ import {
   patchQueuedTurnSchema,
   resolveAgentRequestSchema,
   sessionGoalSchema,
+  sessionHandoffSchema,
   type CreateAgentSessionInput,
   type EnqueueAgentTurnInput,
   type ImportAgentTranscriptInput,
+  type SessionHandoffTarget,
 } from '../../shared/schemas'
 import { agentMcpSessionSelectionSchema, type AgentSessionMcp } from '../../shared/mcpServers'
 import type { SessionSummary, SessionSummaryInput } from '../../shared/sessionSummary'
@@ -141,6 +143,7 @@ export type ManagedAgentsBridge = {
   ): Promise<AgentSession>
   fork(sessionId: string, title?: string): Promise<AgentSession>
   btw(sessionId: string, requestedConfigOptions?: Record<string, string>): Promise<AgentSession>
+  handoff(sessionId: string, target: SessionHandoffTarget): Promise<AgentSession>
   compact(sessionId: string): Promise<void>
   sessionMcp(sessionId: string): Promise<AgentSessionMcp>
   setSessionMcp(sessionId: string, enabled: string[]): Promise<AgentSessionMcp>
@@ -293,6 +296,7 @@ export const managedAgents = new Hono<AppEnv>()
       '/sessions/:sessionId/requests/:requestId/resolve',
       '/sessions/:sessionId/fork',
       '/sessions/:sessionId/btw',
+      '/sessions/:sessionId/handoff',
       '/sessions/:sessionId/compact',
       '/sessions/:sessionId/regenerate-title',
       '/sessions/:sessionId/handoff-terminal',
@@ -640,6 +644,11 @@ export const managedAgents = new Hono<AppEnv>()
     return viaBridge(c, MANAGED_AGENTS, (bridge) =>
       bridge.btw(c.req.param('sessionId'), parsed.data.requestedConfigOptions),
     )
+  })
+  .post('/sessions/:sessionId/handoff', async (c) => {
+    const parsed = sessionHandoffSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return respondError(c, 400, 'bad_request')
+    return viaBridge(c, MANAGED_AGENTS, (bridge) => bridge.handoff(c.req.param('sessionId'), parsed.data))
   })
   .post('/sessions/:sessionId/compact', (c) =>
     viaBridge(c, MANAGED_AGENTS, async (bridge) => {

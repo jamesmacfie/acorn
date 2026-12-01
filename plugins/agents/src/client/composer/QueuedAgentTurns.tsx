@@ -29,6 +29,8 @@ export default function QueuedAgentTurns(props: {
   claimed?: ReadonlySet<string>
   onChanged(): void | Promise<unknown>
   onError(message: string): void
+  /** Opens the handoff picker. Absent where there is nowhere else to go. */
+  onHandoff?: () => void
 }) {
   const words = createWorkspaceWords()
   const queued = createMemo(() =>
@@ -103,16 +105,26 @@ export default function QueuedAgentTurns(props: {
               <Show
                 when={blockedByLimits()}
                 fallback={
-                  <Text emphasis="muted" wrap>
-                    {scheduled()
-                      ? `Usage limit reached. Continues automatically at ${new Date(scheduled()!.notBefore!).toLocaleString()}.`
-                      : props.runtimeState === 'working' || props.runtimeState === 'waiting'
-                        ? 'Sends when the current turn finishes.'
-                        : // The dispatcher doesn't retry a failed session until another turn is queued.
-                          props.runtimeState === 'failed'
-                          ? 'The provider failed, so this is on hold. Send another message to try again.'
-                          : 'Sends when the provider is ready.'}
-                  </Text>
+                  <>
+                    <Text emphasis="muted" wrap>
+                      {scheduled()
+                        ? `Usage limit reached. Continues automatically at ${new Date(scheduled()!.notBefore!).toLocaleString()}.`
+                        : props.runtimeState === 'working' || props.runtimeState === 'waiting'
+                          ? 'Sends when the current turn finishes.'
+                          : // The dispatcher doesn't retry a failed session until another turn is queued.
+                            props.runtimeState === 'failed'
+                            ? 'The provider failed, so this is on hold. Send another message to try again.'
+                            : 'Sends when the provider is ready.'}
+                    </Text>
+                    {/* Carry on with another account or harness instead of waiting for the reset. */}
+                    <Show when={scheduled()?.stopReason === 'usage_limit' ? props.onHandoff : undefined}>
+                      {(open) => (
+                        <Button size="sm" onPress={() => open()()}>
+                          Hand off…
+                        </Button>
+                      )}
+                    </Show>
+                  </>
                 }
               >
                 <Text emphasis="muted" wrap>

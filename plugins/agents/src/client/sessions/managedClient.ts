@@ -17,7 +17,12 @@ import type {
   AgentToolCallRead,
   AgentTurn,
 } from '../../contract/wire.ts'
-import type { CreateAgentSessionInput, EnqueueAgentTurnInput, ImportAgentTranscriptInput } from '../../shared/schemas'
+import type {
+  CreateAgentSessionInput,
+  EnqueueAgentTurnInput,
+  ImportAgentTranscriptInput,
+  SessionHandoffTarget,
+} from '../../shared/schemas'
 import type { AgentSessionMcp } from '../../shared/mcpServers'
 import { MAX_INLINE_IMAGE_BYTES } from './inlineImage'
 import { SUMMARY_TIMEOUT_MS, type SessionSummary, type SessionSummaryInput } from '../../shared/sessionSummary'
@@ -217,6 +222,8 @@ export const managedAgentApi = {
     jsonWrite<AgentSession>(sessionRoute(sessionId, '/fork'), 'POST', title ? { title } : {}),
   btw: (sessionId: string, requestedConfigOptions?: Record<string, string>) =>
     jsonWrite<AgentSession>(sessionRoute(sessionId, '/btw'), 'POST', { requestedConfigOptions }),
+  handoffTo: (sessionId: string, target: SessionHandoffTarget) =>
+    jsonWrite<AgentSession>(sessionRoute(sessionId, '/handoff'), 'POST', target),
   compact: (sessionId: string) => jsonWrite<{ ok: true }>(sessionRoute(sessionId, '/compact'), 'POST'),
   mcp: (sessionId: string) => readJson<AgentSessionMcp>(sessionRoute(sessionId, '/mcp')),
   setMcp: (sessionId: string, enabled: string[]) =>

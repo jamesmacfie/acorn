@@ -1644,6 +1644,16 @@ export class AgentStore {
     return row?.status === 'queued' ? mapAgentTurn(row) : null
   }
 
+  /** The session's queued turns, in the order they would run. */
+  async queuedTurns(sessionId: string): Promise<AgentTurn[]> {
+    const rows = await this.db
+      .select()
+      .from(schema.agentTurns)
+      .where(and(eq(schema.agentTurns.sessionId, sessionId), eq(schema.agentTurns.status, 'queued')))
+      .orderBy(asc(schema.agentTurns.ordinal))
+    return rows.map(mapAgentTurn)
+  }
+
   async patchQueuedTurn(
     sessionId: string,
     turnId: string,

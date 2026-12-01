@@ -550,6 +550,7 @@ export const agentsPlugin = (dataDir: string, deps: AgentsPluginDeps): NodePlugi
           'POST /sessions/:sessionId/subagents/:subagentId/cancel',
           'POST /sessions/:sessionId/fork',
           'POST /sessions/:sessionId/btw',
+          'POST /sessions/:sessionId/handoff',
           'POST /sessions/:sessionId/compact',
           'POST /sessions/:sessionId/regenerate-title',
           'POST /sessions/:sessionId/summarize',

@@ -22,7 +22,8 @@ there too. Acorn gives each extra account its own folder and points the CLI at i
 - **The session.** `POST /sessions` takes `account`. `reserveSession` checks the harness holds it and
   that it's signed in, then writes it to the session's `config.account`, a key only the Node writes.
   An `account` a client put in `config` is dropped. A fork copies its source's config, so it stays on
-  the same account.
+  the same account. A handoff is how a session moves account, since resume can't: it starts a new
+  session on the other login from a copy of the history (sessions.md § Handoffs).
 - **The default account.** Once a harness has an account, a session that names none starts on its
   default account: the one the person chose, or else the first by name. That covers workflow steps,
   custom agents, inline diff chats, and a delegated child on another harness. The CLI's own login
