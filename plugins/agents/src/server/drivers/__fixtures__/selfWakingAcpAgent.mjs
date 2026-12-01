@@ -24,6 +24,16 @@ function handle(message) {
       return send({ id: message.id, result: { sessionId: 'waking-session' } })
     case 'session/prompt': {
       const { sessionId } = message.params
+      // A prompt that arrives during its own work joins that work: no running of its own, and no
+      // answer, as claude-agent-acp 0.54.1 does. The work then finishes and goes idle.
+      if (working) {
+        say(working, 'folded')
+        setTimeout(() => {
+          state(sessionId, 'idle')
+          working = null
+        }, 20)
+        return
+      }
       state(sessionId, 'running')
       say(sessionId, 'answered')
       send({ id: message.id, result: { stopReason: 'end_turn' } })

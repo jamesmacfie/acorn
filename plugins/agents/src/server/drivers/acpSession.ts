@@ -49,6 +49,8 @@ const log = createLogger('agents:provider', 'agents')
 // stored. Either one is worth recovering from, and nothing else is.
 const ACP_RESOURCE_NOT_FOUND = -32002
 const ACP_INVALID_PARAMS = -32602
+// Covers the idle that lands a moment before the prompt's response, since notifications race it.
+const UNANSWERED_IDLE_MS = 1000
 
 // One parked question, whatever kind it was. Each entry carries its own way back to its own corner of
 // the protocol, so the resolve path below does not have to know a permission from a form.
@@ -342,7 +344,10 @@ export async function startAcpSession(
   // Held until a turn's end has reached the runtime, so the runtime has closed that turn when it hears.
   let turnSettled: Promise<void> = Promise.resolve()
   let reported: Promise<void> = Promise.resolve()
+  // Set while a prompt waits for its answer. See `answered`.
+  let heard: ((state: 'running' | 'idle') => void) | null = null
   const agentState = async (state: 'running' | 'idle'): Promise<void> => {
+    heard?.(state)
     if (state === 'running') {
       if (promptSent || selfBusy) {
         promptSent = false
@@ -605,6 +610,31 @@ export async function startAcpSession(
     promptSent = true
     return (await agent.prompt({ sessionId: providerSessionRef!, prompt: blocks })).stopReason
   }
+  // A prompt sent while Claude works on something it started itself joins that work, and
+  // claude-agent-acp 0.54.1 never answers it, because the work's result counts as Claude's own. So
+  // Claude staying idle with the prompt unanswered ends the turn, or the session reads working forever.
+  const answered = (response: Promise<string | undefined>): Promise<string | undefined> =>
+    new Promise((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      heard = (state) => {
+        clearTimeout(timer)
+        if (state === 'idle')
+          timer = setTimeout(() => {
+            log.warn(`${label} went idle without answering the prompt, so its turn ends there.`)
+            resolve('end_turn')
+          }, UNANSWERED_IDLE_MS)
+      }
+      response.then(
+        (stopReason) => {
+          clearTimeout(timer)
+          resolve(stopReason)
+        },
+        (error: unknown) => {
+          clearTimeout(timer)
+          reject(error)
+        },
+      )
+    })
   // ACP has one call for everything the client sends the agent, so a turn and a compaction request
   // both go through here. It emits nothing itself, because only one of the two is a turn.
   const prompt = async (blocks: ContentBlock[]): Promise<string | undefined> => {
@@ -617,7 +647,7 @@ export async function startAcpSession(
         let stopReason: string | undefined
         let failure: unknown = null
         try {
-          stopReason = await response
+          stopReason = await answered(response)
         } catch (error) {
           failure = error
         }
@@ -642,6 +672,7 @@ export async function startAcpSession(
       }
     } finally {
       active = false
+      heard = null
       for (const steer of steers.splice(0)) steer.settle('missed')
       // Whatever is still parked here is dead. No cancellation signal reaches an elicitation handler,
       // so this is the only place that hears about a question the agent gave up on, and without it

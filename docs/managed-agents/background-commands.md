@@ -78,6 +78,11 @@ its own and `idle` when it ends. With no Acorn prompt in flight, the driver pass
 `ready`. A message queued meanwhile waits for `ready`, and **Stop** interrupts Claude. That work
 still belongs to no Acorn turn, so its events carry no turn and its cost counts toward no turn.
 
+A prompt sent while Claude works on its own joins that work. claude-agent-acp 0.54.1 never answers
+it, because the work's result counts as Claude's own. So when Claude goes idle and the prompt is
+still unanswered a second later, the driver ends the turn with `end_turn` (`answered` in
+`acpSession.ts`). Before that, the turn stayed open and the session read `working` until **Stop**.
+
 `ClaudeBackgroundCommands` in `claudeBackgroundCommands.ts` reads the output file once a second and
 appends what's new to the card, attributed to the turn the command started in. It reads a file only
 when its real path is inside `claude-<uid>` under `CLAUDE_CODE_TMPDIR` or `/tmp`, opens it read-only

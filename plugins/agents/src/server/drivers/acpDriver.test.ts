@@ -727,4 +727,41 @@ describe('work the agent starts itself after a turn', () => {
       await handle.stop()
     }
   })
+
+  it('ends a prompt the agent folded into that work once it goes idle without answering', async () => {
+    const events: AgentDriverEvent[] = []
+    const handle = await new AcpDriver({
+      id: 'stub',
+      profileId: 'stub',
+      label: 'Stub',
+      spawn: { entry: () => fileURLToPath(new URL('./__fixtures__/selfWakingAcpAgent.mjs', import.meta.url)) },
+    }).start({
+      session: sessionWithRef(''),
+      cwd: process.cwd(),
+      env: {},
+      mcpServers: [],
+      noProviderExecutionHistory: false,
+      onEvent: (event) => {
+        events.push(event)
+      },
+      onClosed: () => {},
+    })
+    const ends = () => events.filter((event) => event.type === 'turn_completed')
+
+    try {
+      await handle.sendTurn({ turn: { id: 'turn-1' } as never, input: [{ type: 'text', text: 'go' }], attachments: {} })
+      await vi.waitFor(() =>
+        expect(events).toContainEqual(expect.objectContaining({ type: 'provider_activity', busy: true })),
+      )
+      await handle.sendTurn({ turn: { id: 'turn-2' } as never, input: [{ type: 'text', text: 'again' }], attachments: {} })
+      expect(ends()).toEqual([
+        { type: 'turn_completed', stopReason: 'end_turn' },
+        { type: 'turn_completed', stopReason: 'end_turn' },
+      ])
+      // The idle is passed on once the turn has ended, so the session reads ready.
+      await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ type: 'provider_activity', busy: false }))
+    } finally {
+      await handle.stop()
+    }
+  })
 })
