@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { createMemo, createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Disposable } from '../../kit/lib/state/registry'
@@ -9,7 +9,9 @@ import {
   registerCoreExclusiveSlot,
 } from '../registries/extensionPoints/exclusiveSlots'
 import ExclusiveSlotHost from './ExclusiveSlotHost'
+import { mintSlotRef, NestedChromeSlot } from './NestedChromeSlot'
 import { TreeHost, type TreeTransport } from '../tree/TreeHost'
+import type { RailProps } from '@acorn/protocol/chrome.ts'
 
 vi.mock('../../features/notifications/notifications', () => ({ pushNotice: vi.fn() }))
 vi.mock('../../features/tasks/tasks', () => ({ activeTaskId: () => null }))
@@ -174,6 +176,38 @@ describe('ExclusiveSlotHost', () => {
     offer('rival', () => <span data-mark="recovered" />)
     clearExclusiveSlotFailures()
     expect(host.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('recovered')
+  })
+
+  it('keeps the nested mount when the value around its ref changes', () => {
+    const ref = mintSlotRef()
+    const [collapsed, setCollapsed] = createSignal(false)
+    registered.push(
+      registerCoreExclusiveSlot('rail', (own: { value?: unknown }) => {
+        const value = () => own.value as RailProps
+        return (
+          <nav data-collapsed={value().collapsed}>
+            <NestedChromeSlot slotRef={value().slots.taskList} />
+          </nav>
+        )
+      }),
+    )
+
+    mount(() => {
+      // A new object on every change, as the rail's own value is.
+      const value = createMemo(() => ({ collapsed: collapsed(), slots: { taskList: ref } }) as RailProps)
+      return (
+        <ExclusiveSlotHost
+          slot="rail"
+          value={value()}
+          nestedSlots={[{ ref, render: () => <ExclusiveSlotHost slot="rail.taskList" /> }]}
+        />
+      )
+    })
+    const drawn = host.querySelector('[data-mark="core"]')
+    setCollapsed(true)
+
+    expect(host.querySelector('nav')?.getAttribute('data-collapsed')).toBe('true')
+    expect(host.querySelector('[data-mark="core"]')).toBe(drawn)
   })
 
   it('draws core when the chosen plugin has gone', () => {
