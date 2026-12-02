@@ -231,10 +231,11 @@ export async function startWorker(source: string): Promise<Worker> {
         scoped.port2,
       ])
       scoped.port1.postMessage({ kind: 'ready', context })
-      // Drawn once nothing has arrived for a few turns and no route call is outstanding.
+      // Drawn once something arrived, then nothing more for a turn, and no route call is outstanding.
+      // Waiting for the first message matters on a slow runner, where it can take longer than a turn.
       const settle = async () => {
         let seen = -1
-        for (let turn = 0; turn < 200 && (seen !== messages || pending > 0); turn += 1) {
+        for (let turn = 0; turn < 200 && (messages === 0 || seen !== messages || pending > 0); turn += 1) {
           seen = messages
           await new Promise((done) => setTimeout(done, 15))
         }
