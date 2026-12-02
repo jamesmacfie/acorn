@@ -9,6 +9,8 @@
       "agents",
       "agents",
       "agents/data/approvals",
+      "agents/data/cost-lines",
+      "agents/data/daily-cost",
       "agents/data/session-totals",
       "agents/data/sessions",
       "agents/data/tool-calls",

@@ -40,6 +40,7 @@ These pages cover sessions:
 
 - [Sessions](./managed-agents/sessions.md): HTTP control authority, standing memory, the session
   model, roster reads, and titles.
+- [Handoffs](./managed-agents/handoffs.md): moving a session onto another harness, account, or model.
 
 - [Session events and waits](./managed-agents/session-events.md): the wait route, lifecycle events,
   and telemetry.

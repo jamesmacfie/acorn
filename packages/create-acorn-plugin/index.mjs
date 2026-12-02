@@ -592,6 +592,8 @@ export const SDK_VERSION = '1.3.0'
  */
 export const KNOWN_SOURCES = [
   { source: 'agents:approvals', name: 'Agent approvals', title: 'taskTitle' },
+  { source: 'agents:cost-lines', name: 'Agent cost lines' },
+  { source: 'agents:daily-cost', name: 'Agent daily cost' },
   { source: 'agents:session-totals', name: 'Agent session totals', title: 'title' },
   { source: 'agents:sessions', name: 'Managed agent sessions', title: 'title' },
   { source: 'agents:tool-calls', name: 'Agent tool calls', title: 'taskTitle' },

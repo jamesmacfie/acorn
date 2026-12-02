@@ -37,8 +37,7 @@ pnpm dev
 ```
 
 `pnpm dev` stages the Node artifact, the bundled plugins, the desktop helper, and the injected bridge
-with the pinned Node runtime and the migration chains. It then runs `tauri dev` against a Vite
-renderer on port 4319.
+with the pinned Node runtime and migration chains, then runs `tauri dev` with a Vite renderer on 4319.
 
 Other ways to run it:
 

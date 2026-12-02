@@ -743,13 +743,17 @@ describe('source status marks', () => {
   it('hides a plugin source from its menu, stays on it, and says where to show it again', async () => {
     setActiveNode('node-a')
     deploysSource(0)
-    registered.push(sourceRegistry.register({ id: 'hideable-src', order: 12, glyph: 'box', label: 'Hideable' }, 'hider'))
+    registered.push(
+      sourceRegistry.register({ id: 'hideable-src', order: 12, glyph: 'box', label: 'Hideable' }, 'hider'),
+    )
     setSelectedSource('hideable-src')
     mount()
     const rightClick = (id: string) =>
       sourceButton(id)!.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))
     const hideItem = () =>
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.includes('Hide'))
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
+        item.textContent?.includes('Hide'),
+      )
 
     // Core's own sources have no owner, so there is no switch to flip.
     rightClick('quiet-src')

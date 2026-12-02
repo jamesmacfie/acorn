@@ -1358,6 +1358,23 @@ describe('agent delegation service', () => {
       )
     })
 
+    it("states the child's context size in the report", async () => {
+      const { parent, child } = await spawnChild()
+      await sessions.startTurn(child.turnId!)
+      await sessions.recordEvent(child.sessionId!, child.turnId!, { type: 'usage', usage: { contextUsed: 120_000 } })
+      await sessions.recordEvent(child.sessionId!, child.turnId!, { type: 'usage', usage: { contextUsed: 312_400 } })
+      await sessions.recordEvent(child.sessionId!, child.turnId!, { type: 'assistant_message', text: 'Done.' })
+      await sessions.recordEvent(child.sessionId!, child.turnId!, { type: 'turn_completed', stopReason: 'end_turn' })
+
+      await service.reports.deliver(child.turnId!)
+
+      const [report] = await reports(parent.id)
+      expect(report!.input[0]).toMatchObject({
+        type: 'text',
+        text: expect.stringContaining('Its session holds about 312k tokens of context.'),
+      })
+    })
+
     it('saves host verdicts once and places them outside the child message after restart', async () => {
       const path = await mkdtemp(join(tmpdir(), 'acorn-delegation-report-'))
       try {

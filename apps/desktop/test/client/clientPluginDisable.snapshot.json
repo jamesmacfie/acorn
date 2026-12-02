@@ -141,6 +141,7 @@
       "acorn-terminals"
     ],
     "schedules": [
+      "agents.usage",
       "docker.task-containers",
       "preview.configured",
       "trellis.apps",

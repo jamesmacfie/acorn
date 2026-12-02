@@ -88,8 +88,13 @@ export function Handoff(props: {
   let wantsWorkflow = props.handoff.start === 'workflow'
   // A create keeps its key, so a retry, after an unconfirmed create or a failed start, can't make a
   // second task. The starter keeps its own for the same task, workflow, and values.
-  let lastCreate: { key: string; identifier: string; connectionId: string; projectId: string; skipSetup: boolean } | null =
-    null
+  let lastCreate: {
+    key: string
+    identifier: string
+    connectionId: string
+    projectId: string
+    skipSetup: boolean
+  } | null = null
   const startRun = workflowStarter(props.client, props.nodeId, setProblem)
 
   const target = () => ({

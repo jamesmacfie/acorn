@@ -1116,8 +1116,8 @@ export class ManagedAgentRuntime {
   }
 
   /**
-   * Moves a session onto another harness, account or model (docs/managed-agents/sessions.md §
-   * Handoffs). The new session starts from a copy of the history, takes over the source's queued turns,
+   * Moves a session onto another harness, account or model (docs/managed-agents/handoffs.md). The
+   * new session starts from a copy of the history, takes over the source's queued turns,
    * and the source's queue is emptied. The source's turns are cancelled only once the new session and
    * its turns are stored, so a failure part way never loses a follow-up.
    */

@@ -587,9 +587,7 @@ export default function WorkflowEditor(props: { projectId: string; item?: string
               </Button>
             }
           >
-            {pendingPublication()
-              ? 'Review it to finish or discard it.'
-              : 'Review the export to finish or discard it.'}
+            {pendingPublication() ? 'Review it to finish or discard it.' : 'Review the export to finish or discard it.'}
           </Alert>
         </Show>
         <Show when={review() === 'publication' && pendingPublication()}>

@@ -3,7 +3,7 @@ import type { NewSessionChoice } from '../../contract/newSessionChoices'
 import { accountLabel, sessionAccount } from '../../shared/accounts'
 import { managedAgentStore } from './managedStore'
 
-// Moving a session onto another harness, account or model (docs/managed-agents/sessions.md § Handoffs).
+// Moving a session onto another harness, account or model (docs/managed-agents/handoffs.md).
 // What the pane model and the picker share. The two sessions are linked only by the new one's
 // `forkSourceSessionId`, so the pair is read off the task's sessions.
 

@@ -340,7 +340,7 @@ Each feature landing page above has topic pages in a folder of the same name:
   setup](./workspaces-and-tasks/worktrees.md), [Workspace
   icons](./workspaces-and-tasks/workspace-icons.md).
 - [managed-agents.md](./managed-agents.md): [Web activity and file
-  changes](./managed-agents/activity.md), [Harness accounts](./managed-agents/accounts.md), [App-access approval](./managed-agents/app-access.md),
+  changes](./managed-agents/activity.md), [Harness accounts](./managed-agents/accounts.md), [Handoffs](./managed-agents/handoffs.md), [App-access approval](./managed-agents/app-access.md),
   [Context, files, and attachments](./managed-agents/attachments.md), [Background
   commands](./managed-agents/background-commands.md), [Client
   surfaces](./managed-agents/client-surfaces.md), [The composer](./managed-agents/composer.md),

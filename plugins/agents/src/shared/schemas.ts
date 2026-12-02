@@ -153,7 +153,7 @@ export const patchAgentSessionSchema = z.object({
   config: z.record(z.string(), z.unknown()).optional(),
 })
 
-// Where a handoff goes (docs/managed-agents/sessions.md § Handoffs). Absent `account` is the harness's
+// Where a handoff goes (docs/managed-agents/handoffs.md). Absent `account` is the harness's
 // default login; the two switches default on.
 export const sessionHandoffSchema = z.object({
   providerId: z.string().min(1).max(100),

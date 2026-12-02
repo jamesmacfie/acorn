@@ -7,8 +7,7 @@ with core changes first and supporting changes, such as tests, docs, and wiring,
 says what the reviewer will know after it and why its change exists, shows its hunks, and can pin a few
 short notes to single lines.
 
-It ships as a bundled loaded package, so it reaches the Node only through its manifest. It's part of
-[first-party plugins](../first-party-plugins.md).
+It ships as a bundled loaded package, so it reaches the Node only through its manifest. It's part of [first-party plugins](../first-party-plugins.md).
 
 ## What it reads
 
@@ -68,11 +67,9 @@ with the same harness reuses its session.
 ## In a workflow
 
 The `review-guide:generate` step kind runs the pane's generation for the run's task and waits until
-the guide is ready, failed, or stopped
-([contributed step kinds](../workflows/step-kinds.md#the-kinds-other-plugins-contribute)). The guide is
+the guide is ready, failed, or stopped ([contributed step kinds](../workflows/step-kinds.md#the-kinds-other-plugins-contribute)). The guide is
 stored the same way, so it's in the **Guide** tab, and the coverage check and staleness apply unchanged.
-A workflow that reviews a pull request can add it so the guide is ready when the person opens the pull
-request:
+A workflow that reviews a pull request can add it so the guide is ready when the person opens it:
 
 ```toml
 [[steps]]

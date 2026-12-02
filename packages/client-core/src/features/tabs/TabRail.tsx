@@ -291,7 +291,9 @@ export default function TabRail() {
         if (!owner || target.nodeId !== activeNodeId()) return
         void setShownInRail(queryClient, owner, target.id, false, { stayOnScreen: true }).then((saved) => {
           if (saved)
-            toast(`${target.title} is hidden from the rail. To show it again, open Settings > Plugins > Rail and surfaces.`)
+            toast(
+              `${target.title} is hidden from the rail. To show it again, open Settings > Plugins > Rail and surfaces.`,
+            )
         })
       },
     },

@@ -29,8 +29,10 @@ export function delegationTools(service: AgentDelegationService): AgentToolContr
     },
     {
       name: 'agent_prompt',
-      description:
+      description: [
         'Send another message to an agent you started. It waits behind any turn the agent is running, and its answer reports back like the first one.',
+        "Each prompt sends the agent's whole session again. Once the provider's prompt cache has lapsed (about an hour idle for Claude Code), the whole session is written to the cache again at more than the normal input price, so for a large agent idle that long, a fresh agent with a short brief costs less.",
+      ].join(' '),
       input: agentPromptInputSchema,
       scope: 'task',
       risk: 'execute',

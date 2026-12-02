@@ -50,8 +50,7 @@ plugin's `label` stays in the chip's accessible name.
   leaves out Open in Acorn, as the panel does. Each entry's icon is a kit Lucide shape, inlined,
   because the content script can't import the kit.
 - **A page no task holds** reads **Start task**. Its menu has **Create task** and **Run workflow…**.
-  Either opens the panel on Home with the handoff card, and **Run workflow…** opens its workflow
-  picker.
+  Either opens the panel on Home with the handoff card, and **Run workflow…** opens its picker.
 
 Firefox opens its sidebar only from the extension's own controls, so there the chip's click opens
 the menu, without the panel's entries, and with a line saying to click Acorn in the toolbar. Start
@@ -180,9 +179,8 @@ and creation are in [browser handoffs](../plugin-authoring/browser-handoffs.md#w
 - A resolve against GitHub's API wasn't checked in a browser: the session's Node had no GitHub
   connection, and connecting one needs a person. The handoff reached GitHub's route and showed its
   "Connect GitHub" answer. A loaded fixture plugin carried the rest of the flow in both browsers.
-- Chrome's site grant wasn't checked, because Chrome's permission prompt can't be answered by a
-  driver. Chrome's buttons were checked with the toolbar button's `activeTab`, and grants and removal
-  in Firefox.
+- Chrome's site grant wasn't checked, because a driver can't answer Chrome's permission prompt.
+  Chrome's buttons were checked with the toolbar button's `activeTab`, the rest in Firefox.
 - A Linear resolution against Linear's API wasn't checked in a browser. The session's Node had only a
   fake Linear key, which Linear rejects, so the handoff showed Linear's "reconnect" answer. Unit tests
   and the Node's parity tests cover a resolution, two workspaces with the same key, and the projects.

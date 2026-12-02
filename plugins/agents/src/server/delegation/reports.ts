@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createLogger, describeError, pastedContent } from '@acorn/plugin-api/node'
-import type { AgentInputPart, AgentTurn } from '../../contract/wire.ts'
+import type { AgentEventRecord, AgentInputPart, AgentTurn } from '../../contract/wire.ts'
 import type { ManagedAgentRuntime } from '../sessions/runtime'
 import type { TurnFollowUps } from '../sessions/turnFollowUps'
 import { TURN_FOLLOW_UP_DEADLINE_MS } from '../../contract/turnFollowUp.ts'
@@ -19,6 +19,15 @@ const MAX_REPORTS_PER_OWNER = 100
 
 export const reportKey = (childTurnId: string): string => `delegation-report:${childTurnId}`
 const requestReportKey = (requestId: string): string => `delegation-request:${requestId}`
+
+/** The child's context size at the end of its turn, from the last usage event that reports one. */
+const lastContextUsed = (events: AgentEventRecord[]): number | null => {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!.event
+    if (event.type === 'usage' && event.usage.contextUsed != null) return event.usage.contextUsed
+  }
+  return null
+}
 
 export const turnResultSchema = (turn: AgentTurn): object | undefined => {
   const value = turn.effectivePolicy.resultSchema ?? turn.effectivePolicy.schema
@@ -249,7 +258,9 @@ export class DelegationReports {
       log.warn(`not reporting turn ${turn.id}: session ${ownerId} already holds ${MAX_REPORTS_PER_OWNER} reports`)
       return
     }
-    const text = assistantResult(await store.eventsForTurn(last.id))
+    const events = await store.eventsForTurn(last.id)
+    const text = assistantResult(events)
+    const contextUsed = lastContextUsed(events)
     const schema = turnResultSchema(turn)
     const structured = schema && text ? parseStructuredResult(text, schema) : null
     const notes =
@@ -262,6 +273,8 @@ export class DelegationReports {
     // can repeat what it read, and unmarked, that would reach the owner as its own user's request.
     const body = [
       `${child.title} finished the turn you gave it. Answer it with agent_prompt on session ${child.id}, or read its full output with agent_read.`,
+      // The owner weighs a follow-up against a fresh agent by this: see agent_prompt's description.
+      ...(contextUsed != null ? [`Its session holds about ${Math.round(contextUsed / 1000)}k tokens of context.`] : []),
       ...notes,
       `Outcome: ${last.stopReason === 'refusal' ? 'refused. The model declined the request, so asking again in the same words will not help.' : last.status}`,
       ...(last.error ? [`Error: ${last.error.message}`] : []),

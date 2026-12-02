@@ -753,7 +753,11 @@ describe('work the agent starts itself after a turn', () => {
       await vi.waitFor(() =>
         expect(events).toContainEqual(expect.objectContaining({ type: 'provider_activity', busy: true })),
       )
-      await handle.sendTurn({ turn: { id: 'turn-2' } as never, input: [{ type: 'text', text: 'again' }], attachments: {} })
+      await handle.sendTurn({
+        turn: { id: 'turn-2' } as never,
+        input: [{ type: 'text', text: 'again' }],
+        attachments: {},
+      })
       expect(ends()).toEqual([
         { type: 'turn_completed', stopReason: 'end_turn' },
         { type: 'turn_completed', stopReason: 'end_turn' },

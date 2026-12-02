@@ -77,7 +77,8 @@ export async function setShownInRail(
     [railVisibilityKey(pluginId, sourceId)]: shown,
   }
   const saved = await saveJsonPref(queryClient, PrefKeys.railVisibility, next, options)
-  if (saved && !shown && !options?.stayOnScreen && selectedSource() === sourceId) setSelectedSource(defaultSourceId() ?? null)
+  if (saved && !shown && !options?.stayOnScreen && selectedSource() === sourceId)
+    setSelectedSource(defaultSourceId() ?? null)
   return saved
 }
 
